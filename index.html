@@ -37,8 +37,10 @@ h2{font-size:17px;margin:22px 0 8px;font-weight:800}
 .cat{display:flex;align-items:center;gap:10px;padding:8px 0;border-top:1px solid var(--line)}
 .cat:first-of-type{border-top:0}
 .dot{width:12px;height:12px;border-radius:4px;flex:none}
-.cat .n{flex:1;font-weight:600}.cat .p{color:var(--mute);font-size:13px;min-width:36px;text-align:right}
-.cat .v{font-weight:800;min-width:78px;text-align:right}
+.cat .n{flex:1;min-width:0;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.cat .p{color:var(--mute);font-size:13px;min-width:36px;text-align:right}
+.cat .v{font-weight:800;min-width:78px;text-align:right;white-space:nowrap}
+.hscroll{display:flex;gap:8px;overflow-x:auto;flex-wrap:nowrap;padding:2px 0 8px;margin:0 -2px;scrollbar-width:none;-webkit-overflow-scrolling:touch}.hscroll::-webkit-scrollbar{display:none}.hscroll .chip{flex:none;white-space:nowrap}
+details.fw>summary{list-style:none;display:flex;align-items:center;gap:8px;min-height:44px;margin:0;color:var(--mute);font-size:14px}details.fw>summary::-webkit-details-marker{display:none}details.fw>summary::before{content:'▸';font-size:16px;transition:transform .15s}details.fw[open]>summary::before{transform:rotate(90deg)}
 .tip{display:flex;gap:10px;padding:10px 0;border-top:1px solid var(--line);font-size:15px}
 .tip:first-of-type{border-top:0}
 .tip i{font-style:normal;flex:none}
@@ -58,7 +60,7 @@ nav button.on{color:var(--pri)}
 .sheet-bg.open{display:flex}
 .sheet{background:var(--card);width:100%;max-width:560px;border-radius:22px 22px 0 0;padding:16px 16px calc(16px + env(safe-area-inset-bottom,0px));max-height:92%;overflow:auto}
 .amount{width:100%;font:inherit;font-size:34px;font-weight:800;border:0;border-bottom:2px solid var(--line);background:none;color:var(--ink);padding:6px 0;margin:12px 0;outline:none}
-.amount:focus{border-color:var(--pri)}
+.amount:focus,.amount:focus-visible{border-color:var(--pri);outline:none;box-shadow:none}
 .chips{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0 14px}
 .chip{border:1px solid var(--line);background:none;color:var(--ink);font:inherit;font-size:14px;font-weight:600;padding:9px 13px;border-radius:22px;cursor:pointer}
 .chip.on{background:var(--pri);border-color:var(--pri);color:var(--onpri)}
@@ -315,8 +317,8 @@ function home(){
 function heroCard(c,cur){
   const B=c.by,tot=c.spent,keys=['P','T','x'].filter(k=>B[k]>0.004),nm=k=>k==='x'?'Ohne Angabe':PEOPLE[k],cl=k=>k==='x'?WCOL.none:WCOL[k];
   const msg=tot>0?(cur?'Das habt ihr bisher zusammen für euren Haushalt eingebracht.':'Das habt ihr in diesem Monat zusammen für den Haushalt eingebracht.'):'Noch nichts eingetragen. Tippt auf + und erfasst das erste Produkt.';
-  const R=80,W=22,C=2*Math.PI*R,gap=keys.length>1?7:0;let off=0,arcs='';
-  keys.forEach((k,i)=>{const len=Math.max(0,B[k]/tot*C-gap);arcs+=`<circle cx="100" cy="100" r="${R}" fill="none" stroke="${cl(k)}" stroke-width="${W}" stroke-linecap="${keys.length>1?'round':'butt'}" stroke-dasharray="${len.toFixed(1)} ${(C-len).toFixed(1)}" stroke-dashoffset="${(-off-gap/2).toFixed(1)}" transform="rotate(-90 100 100)"><animate attributeName="stroke-dasharray" from="0 ${C.toFixed(1)}" to="${len.toFixed(1)} ${(C-len).toFixed(1)}" dur=".9s" fill="freeze"/></circle>`;off+=B[k]/tot*C});
+  const R=80,W=22,C=2*Math.PI*R,gap=keys.length>1?3:0;let off=0,arcs='';
+  keys.forEach((k,i)=>{const len=Math.max(0,B[k]/tot*C-gap);arcs+=`<circle cx="100" cy="100" r="${R}" fill="none" stroke="${cl(k)}" stroke-width="${W}" stroke-linecap="butt" stroke-dasharray="${len.toFixed(1)} ${(C-len).toFixed(1)}" stroke-dashoffset="${(-off-gap/2).toFixed(1)}" transform="rotate(-90 100 100)"><animate attributeName="stroke-dasharray" from="0 ${C.toFixed(1)}" to="${len.toFixed(1)} ${(C-len).toFixed(1)}" dur=".9s" fill="freeze"/></circle>`;off+=B[k]/tot*C});
   const svg=`<svg class="ringsvg" viewBox="0 0 200 200" role="img" aria-label="Wirtschaftsgeld ${esc(mlabel(ym))}: ${esc(eur(tot))}"><circle cx="100" cy="100" r="${R}" fill="none" stroke="var(--line)" stroke-width="${W}"/>${tot>0?arcs:''}</svg>`;
   let h=`<div class="card ringcard"><div class="ringwrap">${svg}<div class="ringc"><small>Wirtschaftsgeld</small><b>${eur(tot)}</b><small>${esc(mlabel(ym))}</small></div></div><p class="ringmsg">${msg}</p>`;
   if(tot>0)h+=keys.map(k=>`<div class="cat" style="text-align:left"><span class="dot" style="background:${cl(k)}"></span><span class="n">${nm(k)}</span><span class="p">${Math.round(B[k]/tot*100)}%</span><span class="v">${eur(B[k])}</span></div>`).join('');
@@ -355,7 +357,7 @@ function donutCard(c,rows){
   }else h+=`<div class="empty" style="padding:10px 8px">Noch keine Alltagsausgaben in diesem Monat.</div>`;
   if(drillCat){
     const l=c.tx.filter(t=>t.cat===drillCat).sort((a,b)=>b.date.localeCompare(a.date)||b.ts-a.ts);
-    h+=`<h2 style="margin-top:18px">${esc(drillCat)}: die einzelnen Einträge</h2>`+l.map(rowHtml).join('');
+    h+=`<h2 style="margin-top:18px">${esc(drillCat)}: die einzelnen Einträge</h2>`+l.map(r=>rowHtml(r)).join('');
   }else h+=`<p class="mut small" style="margin:10px 0 0;text-align:center">Tippt auf einen Bereich, um die Einträge dahinter zu sehen.</p>`;
   return h+`</div>`;
 }
@@ -411,13 +413,13 @@ function rowHtml(r,part){
 function entries(){
   const l=list('tx').filter(r=>r.date.slice(0,7)===ym).sort((a,b)=>b.date.localeCompare(a.date)||b.ts-a.ts);
   if(!l.length)return `<div class="card empty">Keine Einträge in diesem Monat.</div>`;
-  return `<div class="card">`+l.map(rowHtml).join('')+`</div>`;
+  return `<div class="card">`+l.map(r=>rowHtml(r)).join('')+`</div>`;
 }
 function dayDetail(){
   const dd=+selDay.slice(8),items=list('tx').filter(r=>r.date===selDay);
   let h=`<h2>${dd}. ${MN[+selDay.slice(5,7)-1]}</h2>`;
   if(!items.length)return h+`<div class="card empty">Nichts an diesem Tag.</div>`;
-  return h+`<div class="card">${items.map(rowHtml).join('')}</div>`;
+  return h+`<div class="card">${items.map(r=>rowHtml(r)).join('')}</div>`;
 }
 function calMain(){
   const [y,m]=ym.split('-').map(Number),nd=new Date(y,m,0).getDate(),off=(new Date(y,m-1,1).getDay()+6)%7,tdy=todayS(),mk={};
@@ -615,9 +617,9 @@ function openQuick(){
 document.addEventListener('input',e=>{if(e.target.id==='qamt'){Q.amt=e.target.value;const t=$('#qtot');if(t)t.textContent=qTotTxt()}});
 document.addEventListener('toggle',e=>{if(e.target.id==='qdet')Q.open=e.target.open},true);
 function qCapture(){const a=$('#qamt'),n=$('#qname'),d=$('#qdate');if(a)Q.amt=a.value;if(n)Q.name=n.value;if(d)Q.date=d.value||todayS()}
-const qCats=()=>`<div class="chips">${VAR.map(c=>`<button class="chip ${Q.cat===c?'on':''}" data-qc="${c}">${c}</button>`).join('')}</div>`;
+const qCats=()=>VAR.map(c=>`<button class="chip ${Q.cat===c?'on':''}" data-qc="${esc(c)}">${esc(c)}</button>`).join('');
 let QREC=[];
-const qSumText=()=>esc(Q.cat)+' · '+(forPlain({for:Q.for})||'gemeinsam');
+const qSumText=()=>esc(forPlain({for:Q.for})||'gemeinsam (optional)');
 function qTotTxt(){const u=num(Q.amt);return Q.qty>1&&u>0?'Zusammen '+eur(Math.round(u*Q.qty*100)/100):(Q.qty>1?'Preis gilt pro Stück':'')}
 function drawQuick(){
   QREC=recentProducts().slice(0,8);
@@ -629,9 +631,10 @@ function drawQuick(){
     <input class="amount" id="qamt" inputmode="decimal" placeholder="${Q.hint?esc(Q.hint):'Preis in €'}" value="${esc(Q.amt)}" aria-label="Preis" style="margin:0"></div></div>
   <div class="row" style="gap:8px;margin:0 0 6px"><button class="chip" id="qgal" aria-label="Bild aus der Galerie">🖼️ Galerie</button><span style="flex:1"></span><span class="mut small">Anzahl</span><button class="chip" data-qq="-1" aria-label="Eine weniger">−</button><b id="qqv" style="min-width:22px;text-align:center">${Q.qty}</b><button class="chip" data-qq="1" aria-label="Eine mehr">+</button></div>
   <p class="mut small" id="qtot" style="margin:0 0 6px;min-height:18px;text-align:right">${qTotTxt()}</p>
-  ${QREC.length&&!Q.name?`<div class="chips" style="margin:0 0 6px">${QREC.map((t,i)=>`<button class="chip" data-qr="${i}">${esc(t.note.length>18?t.note.slice(0,17)+'…':t.note)}</button>`).join('')}</div>`:''}
-  <label class="l" style="margin-top:4px">Bezahlt von</label><div id="qpay">${payChips('data-qp',Q.pay,false)}</div>
-  <details id="qdet" ${Q.open?'open':''} style="margin:10px 0"><summary class="mut" style="min-height:44px;display:flex;align-items:center;cursor:pointer">Kategorie und Für wen: <b id="qsum" style="margin-left:6px">${qSumText()}</b></summary><div id="qfor">${forHtml(Q.for)}</div><label class="l">Kategorie</label><div id="qcat">${qCats()}</div></details>
+  ${QREC.length&&!Q.name?`<div class="hscroll" aria-label="Zuletzt gekauft">${QREC.map((t,i)=>`<button class="chip" data-qr="${i}">${esc(t.note.length>18?t.note.slice(0,17)+'…':t.note)}</button>`).join('')}</div>`:''}
+  <label class="l" style="margin-top:2px">Kategorie</label><div class="hscroll" id="qcat">${qCats()}</div>
+  <label class="l">Bezahlt von</label><div id="qpay">${payChips('data-qp',Q.pay,false)}</div>
+  <details class="fw" id="qdet" ${Q.open?'open':''}><summary>Für wen? <b id="qsum" style="color:var(--ink,inherit)">${qSumText()}</b></summary><div id="qfor">${forHtml(Q.for)}</div></details>
   <button class="btn" id="qnext">Speichern &amp; nächstes Produkt</button><button class="btn ghost" id="qdone">Speichern &amp; fertig</button><button class="btn ghost" id="cancel">Schließen</button>`;
 }
 function quickSave(next){
