@@ -308,7 +308,7 @@ function ring(moneyF,timeF,warm,label){
 function home(){
   const c=summary(ym),p=summary(shift(ym,-1)),td=todayS(),cur=ym===td.slice(0,7),dayN=cur?+td.slice(8):dim(ym);
   const rows=Object.entries(c.cats).sort((a,b)=>b[1]-a[1]);
-  return heroCard(c,cur)+curveCard(ym,cur,dayN)+donutCard(c,rows)+forCard(c)+foodCard(c)+recapCards(c,p,cur,dayN,rows);
+  return expHint()+heroCard(c,cur)+curveCard(ym,cur,dayN)+donutCard(c,rows)+forCard(c)+foodCard(c)+recapCards(c,p,cur,dayN,rows);
 }
 function heroCard(c,cur){
   const B=c.by,tot=c.spent,keys=['P','T','x'].filter(k=>B[k]>0.004),nm=k=>k==='x'?'Ohne Angabe':PEOPLE[k],cl=k=>k==='x'?WCOL.none:WCOL[k];
@@ -633,12 +633,73 @@ function quickClick(e){
 }
 ['qcamf','qgalf'].forEach(id=>$('#'+id).addEventListener('change',e=>{const fl=e.target.files[0];e.target.value='';if(!fl)return;readImg(fl,d=>{qCapture();Q.img=d;drawQuick();setTimeout(()=>{const x=$('#qamt');x&&x.focus()},60)})}));
 
+/* ===== Excel-Sicherung (.xlsx ohne Zusatzbibliothek) ===== */
+let EXPM='';
+const crcT=(()=>{const t=new Uint32Array(256);for(let n=0;n<256;n++){let c=n;for(let k=0;k<8;k++)c=c&1?0xEDB88320^(c>>>1):c>>>1;t[n]=c>>>0}return t})();
+const crc32=b=>{let c=0xFFFFFFFF;for(let i=0;i<b.length;i++)c=crcT[(c^b[i])&255]^(c>>>8);return(c^0xFFFFFFFF)>>>0};
+function zipStore(files){
+  const enc=new TextEncoder(),parts=[],cen=[];let off=0;
+  const u16=n=>[n&255,(n>>8)&255],u32=n=>[n&255,(n>>8)&255,(n>>16)&255,(n>>>24)&255];
+  for(const[name,str]of files){
+    const nb=enc.encode(name),db=enc.encode(str),crc=crc32(db);
+    const lh=new Uint8Array([0x50,0x4b,3,4,...u16(20),...u16(0x0800),...u16(0),...u16(0),...u16(0x21),...u32(crc),...u32(db.length),...u32(db.length),...u16(nb.length),...u16(0)]);
+    parts.push(lh,nb,db);
+    cen.push(new Uint8Array([0x50,0x4b,1,2,...u16(20),...u16(20),...u16(0x0800),...u16(0),...u16(0),...u16(0x21),...u32(crc),...u32(db.length),...u32(db.length),...u16(nb.length),...u16(0),...u16(0),...u16(0),...u16(0),...u32(0),...u32(off)]),nb);
+    off+=lh.length+nb.length+db.length;
+  }
+  const cl=cen.reduce((a,b)=>a+b.length,0);
+  const end=new Uint8Array([0x50,0x4b,5,6,...u16(0),...u16(0),...u16(files.length),...u16(files.length),...u32(cl),...u32(off),...u16(0)]);
+  return new Blob([...parts,...cen,end],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
+}
+const xe=v=>String(v).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g,'');
+const xcol=i=>{let s='';i++;while(i>0){const m=(i-1)%26;s=String.fromCharCode(65+m)+s;i=Math.floor((i-1)/26)}return s};
+const xdate=d=>Math.round(Date.UTC(+d.slice(0,4),+d.slice(5,7)-1,+d.slice(8,10))/864e5)+25569;
+/* Zelle: string | {n:Zahl,s:Stil} ; Stile: 1 Überschrift, 2 Datum, 3 Euro, 4 Summenzeile Euro */
+function xsheet(head,rows,widths,total){
+  const cell=(v,r,c,st)=>{const ref=xcol(c)+r;if(v===''||v==null)return '';
+    if(typeof v==='object')return `<c r="${ref}" s="${v.s}"><v>${v.n}</v></c>`;
+    return `<c r="${ref}"${st?` s="${st}"`:''} t="inlineStr"><is><t xml:space="preserve">${xe(v)}</t></is></c>`};
+  let x=`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><cols>${widths.map((w,i)=>`<col min="${i+1}" max="${i+1}" width="${w}" customWidth="1"/>`).join('')}</cols><sheetData>`;
+  x+=`<row r="1">${head.map((h,c)=>cell(h,1,c,1)).join('')}</row>`;
+  rows.forEach((r,i)=>{x+=`<row r="${i+2}">${r.map((v,c)=>cell(v,i+2,c)).join('')}</row>`});
+  if(total)x+=`<row r="${rows.length+2}">${total.map((v,c)=>cell(v,rows.length+2,c,1)).join('')}</row>`;
+  x+=`</sheetData><autoFilter ref="A1:${xcol(head.length-1)}${rows.length+1}"/></worksheet>`;
+  return x;
+}
+function buildXlsx(){
+  const tx=list('tx').sort((a,b)=>a.date.localeCompare(b.date)||a.ts-b.ts),eu=n=>({n:Math.round(n*100)/100,s:3});
+  const prod=tx.map(t=>{const sh=shares(t);return[{n:xdate(t.date),s:2},t.date.slice(0,7),t.note||'',t.cat||'',t.kind?KL[t.kind]:'',eu(t.amt),who(t),eu(t.amt*(sh.P||0)),eu(t.amt*(sh.T||0)),eu(t.amt*(sh.E||0)),eu(t.amt*(sh.none||0)),forPlain(t)||'gemeinsam']});
+  const sum=i=>eu(sumBy(prod,r=>r[i].n));
+  const s1=xsheet(['Datum','Monat','Produkt','Kategorie','Lebensmittel-Art','Preis','Bezahlt von','Anteil Patrick','Anteil Tanja','Anteil Elina','Anteil gemeinsam','Für wen'],prod,[12,9,28,24,18,11,13,14,13,13,16,22],['Summe','','','','',sum(5),'',sum(7),sum(8),sum(9),sum(10),'']);
+  const months=[...new Set(tx.map(t=>t.date.slice(0,7)))].sort(),cats=NAMES.filter(n=>tx.some(t=>t.cat===n));
+  const other=[...new Set(tx.map(t=>t.cat).filter(c=>c&&!NAMES.includes(c)))];const allc=[...cats,...other];
+  const m2=months.map(m=>{const l=tx.filter(t=>t.date.slice(0,7)===m),pp=k=>sumBy(l.filter(t=>t.pay===k),t=>t.amt);return[m,eu(sumBy(l,t=>t.amt)),eu(pp('P')),eu(pp('T')),...allc.map(c=>eu(sumBy(l.filter(t=>t.cat===c),t=>t.amt)))]});
+  const s2=xsheet(['Monat','Gesamt','Bezahlt Patrick','Bezahlt Tanja',...allc],m2,[10,12,16,15,...allc.map(()=>20)]);
+  const m3=months.map(m=>{const l=tx.filter(t=>t.date.slice(0,7)===m),f=k=>sumBy(l,t=>t.amt*(shares(t)[k]||0));return[m,eu(f('P')),eu(f('T')),eu(f('E')),eu(f('none'))]});
+  const s3=xsheet(['Monat','Für Patrick','Für Tanja','Für Elina','Gemeinsam / ohne Angabe'],m3,[10,14,13,13,24]);
+  const hdr='<?xml version="1.0" encoding="UTF-8" standalone="yes"?>';
+  const files=[
+   ['[Content_Types].xml',hdr+'<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>'+[1,2,3].map(i=>`<Override PartName="/xl/worksheets/sheet${i}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`).join('')+'</Types>'],
+   ['_rels/.rels',hdr+'<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>'],
+   ['xl/workbook.xml',hdr+'<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="Produkte" sheetId="1" r:id="rId1"/><sheet name="Pro Monat" sheetId="2" r:id="rId2"/><sheet name="Für wen" sheetId="3" r:id="rId3"/></sheets></workbook>'],
+   ['xl/_rels/workbook.xml.rels',hdr+'<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'+[1,2,3].map(i=>`<Relationship Id="rId${i}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${i}.xml"/>`).join('')+'<Relationship Id="rId4" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>'],
+   ['xl/styles.xml',hdr+'<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><numFmts count="2"><numFmt numFmtId="164" formatCode="dd.mm.yyyy"/><numFmt numFmtId="165" formatCode="#,##0.00 &quot;€&quot;"/></numFmts><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts><fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FFDCEBE9"/></patternFill></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="4"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1"/><xf numFmtId="164" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/><xf numFmtId="165" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>'],
+   ['xl/worksheets/sheet1.xml',s1],['xl/worksheets/sheet2.xml',s2],['xl/worksheets/sheet3.xml',s3]];
+  return zipStore(files);
+}
+function exportXlsx(){
+  const b=buildXlsx(),a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='haushaltsbuch-'+todayS()+'.xlsx';document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},800);
+  EXPM=todayS().slice(0,7);kvSet('expm',EXPM);render();toast('Excel-Datei erstellt. Sie liegt jetzt in euren Downloads.');
+}
+const expHint=()=>{const td=todayS();if(EXPM===td.slice(0,7)||+td.slice(8)>10||!list('tx').some(t=>t.date.slice(0,7)<td.slice(0,7)))return'';
+  return `<div class="card" style="margin-top:12px"><b>Neuer Monat, Zeit für die Sicherung</b><p class="mut small" style="margin:4px 0 8px">Speichert eure Daten als Excel-Datei. Die Datei landet in den Downloads des Handys.</p><button class="btn sm" id="expxlsx">Excel-Sicherung speichern</button></div>`};
+
 function more(){
   let h=`<h2>Abgleich</h2><div class="card"><div class="kv"><span>Status</span><b>${esc(statusText())}</b></div>`;
   h+=REMOTE?`<div class="kv"><span>Angemeldet als</span><b>${esc(SESS&&SESS.email||'')}</b></div><button class="btn ghost" id="syncnow">Jetzt abgleichen</button><button class="btn ghost" id="fullsync">Alles neu laden</button><button class="btn ghost" id="logout">Abmelden</button>`
     :`<p class="mut" style="margin:8px 0 0;font-size:14px">Dieses Gerät ist noch nicht mit dem gemeinsamen Haushalt verbunden. Die Daten bleiben nur auf diesem Handy.</p>`;
   h+=`</div><h2>Dieses Handy gehört</h2><div class="chips">${PP.map(p=>`<button class="chip ${ME===p[0]?'on':''}" data-setme="${p[0]}">${p[1]}</button>`).join('')}</div>`;
-  h+=`<h2>Sicherung</h2><div class="card"><p class="mut" style="margin:0 0 8px;font-size:14px">Speichert alle Daten unverschlüsselt als Datei. Bewahrt sie sicher auf.</p><button class="btn ghost" id="expfile">Sicherung speichern (Datei)</button><button class="btn ghost" id="impfile">Sicherung einspielen</button></div>`;
+  h+=`<h2>Sicherung</h2><div class="card"><p class="mut" style="margin:0 0 8px;font-size:14px">Speichert alle Daten unverschlüsselt als Datei. Die Excel-Datei ist zum Auswerten, die JSON-Datei zum Wiederherstellen. Bewahrt sie sicher auf.</p><button class="btn" id="expxlsx">Excel-Sicherung speichern (.xlsx)</button><button class="btn ghost" id="expfile">Technische Sicherung (JSON, zum Wiederherstellen)</button><button class="btn ghost" id="impfile">Sicherung einspielen</button></div>`;
   return h;
 }
 function download(name,text,type){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type}));a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},500)}
@@ -756,6 +817,7 @@ document.addEventListener('click',e=>{
   else if(t.id==='fullsync')sync(true);
   else if(t.id==='logout'){ask('Abmelden? Nicht abgeglichene Einträge bleiben auf diesem Gerät.','Abmelden').then(y=>{if(y)logout()})}
   else if(t.id==='expfile')exportJson();
+  else if(t.id==='expxlsx')exportXlsx();
   else if(t.id==='impfile')$('#impf').click();
 });
 $('#sheet').addEventListener('click',e=>{if(sheetClick)sheetClick(e)});
@@ -774,7 +836,7 @@ document.addEventListener('keydown',e=>{if(e.key==='Enter'&&GATE){const b=docume
 async function boot(){
   IDB=await openDB();
   (await recAll()).forEach(r=>RECS.set(r.id,fixCat(r)));
-  ME=await kvGet('me')||null;CURSOR=(await kvGet('cursor'))||CURSOR;
+  ME=await kvGet('me')||null;EXPM=(await kvGet('expm'))||'';CURSOR=(await kvGet('cursor'))||CURSOR;
   if(REMOTE){SESS=(await kvGet('sess'))||null;KEY=(await kvGet('key'))||null}
   await nextGate();
   if('serviceWorker' in navigator&&/^https?:$/.test(location.protocol))navigator.serviceWorker.register('sw.js').catch(()=>{});

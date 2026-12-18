@@ -1,7 +1,7 @@
 # Haushaltsbuch für Patrick und Tanja
 
 Eine App für zwei Handys (und den Mac), die das gemeinsame Leben dokumentiert:
-Wirtschaftsgeld, Fixkosten pro Person, Einkaufsliste mit Fotos, Kalender, Suche, Budgets.
+Einkäufe Produkt für Produkt (Foto, Preis, wer zahlt, für wen), Einkaufsliste, Kalender, Suche, Excel-Sicherung.
 
 ## So funktioniert die Sicherheit
 
@@ -45,13 +45,12 @@ Wirtschaftsgeld, Fixkosten pro Person, Einkaufsliste mit Fotos, Kalender, Suche,
 ## Was die App kann
 
 - **Übersicht:** Wirtschaftsgeld übrig (mit Übertrag), Betrag pro Tag, wer wie viel beiträgt,
-  Ausgaben nach Kategorie, Lebensmittel nach Art, Budgets, Tipps.
+  Ausgaben nach Kategorie, Lebensmittel nach Art.
 - **Einkauf:** gemeinsame Liste mit Foto-Kacheln. Antippen, Preis eingeben, "Gekauft".
   Die Ausgabe wird automatisch gebucht. Die App merkt sich Preise früherer Einkäufe.
 - **Kalender:** Tagesansicht, Suche und Filter nach Kategorie, Artikel, Art, Bezahlt von,
   Monat und Jahr.
-- **Planung:** Fixkosten (wer zahlt, an welchem Tag), monatliche Einzahlungen ins
-  Wirtschaftsgeld, Vormerkungen, Budgets.
+- **Mehr:** Abgleich, Excel-Sicherung (.xlsx) und technische Sicherung (JSON).
 - **Privat bezahlt:** Zahlt jemand einen Einkauf aus eigener Tasche, zählt er zur Statistik
   und wird als Beitrag zum Wirtschaftsgeld angerechnet.
 - **Offline:** Einträge werden auf dem Handy gespeichert und abgeglichen, sobald wieder
