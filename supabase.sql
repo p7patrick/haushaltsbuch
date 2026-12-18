@@ -36,3 +36,7 @@ create policy "household members only"
   to authenticated
   using (true)
   with check (true);
+
+-- Rechte: nur angemeldete Personen dürfen die Tabelle über die API benutzen, anonyme nicht.
+revoke all on public.records from anon;
+grant select, insert, update, delete on public.records to authenticated;
