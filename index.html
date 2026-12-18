@@ -315,8 +315,11 @@ function home(){
 function heroCard(c,cur){
   const B=c.by,tot=c.spent,keys=['P','T','x'].filter(k=>B[k]>0.004),nm=k=>k==='x'?'Ohne Angabe':PEOPLE[k],cl=k=>k==='x'?WCOL.none:WCOL[k];
   const msg=tot>0?(cur?'Das habt ihr bisher zusammen für euren Haushalt eingebracht.':'Das habt ihr in diesem Monat zusammen für den Haushalt eingebracht.'):'Noch nichts eingetragen. Tippt auf + und erfasst das erste Produkt.';
-  let h=`<div class="card ringcard" style="text-align:center"><small class="mut">Wirtschaftsgeld im ${mlabel(ym)}</small><div style="font-size:38px;font-weight:700;letter-spacing:-.02em;margin:2px 0 6px">${eur(tot)}</div><p class="ringmsg" style="margin:0 0 12px">${msg}</p>`;
-  if(tot>0)h+=`<div class="stack">${keys.map(k=>`<div style="width:${B[k]/tot*100}%;background:${cl(k)}"></div>`).join('')}</div>`+keys.map(k=>`<div class="cat" style="text-align:left"><span class="dot" style="background:${cl(k)}"></span><span class="n">${nm(k)}</span><span class="p">${Math.round(B[k]/tot*100)}%</span><span class="v">${eur(B[k])}</span></div>`).join('');
+  const R=80,W=22,C=2*Math.PI*R,gap=keys.length>1?7:0;let off=0,arcs='';
+  keys.forEach((k,i)=>{const len=Math.max(0,B[k]/tot*C-gap);arcs+=`<circle cx="100" cy="100" r="${R}" fill="none" stroke="${cl(k)}" stroke-width="${W}" stroke-linecap="${keys.length>1?'round':'butt'}" stroke-dasharray="${len.toFixed(1)} ${(C-len).toFixed(1)}" stroke-dashoffset="${(-off-gap/2).toFixed(1)}" transform="rotate(-90 100 100)"><animate attributeName="stroke-dasharray" from="0 ${C.toFixed(1)}" to="${len.toFixed(1)} ${(C-len).toFixed(1)}" dur=".9s" fill="freeze"/></circle>`;off+=B[k]/tot*C});
+  const svg=`<svg class="ringsvg" viewBox="0 0 200 200" role="img" aria-label="Wirtschaftsgeld ${esc(mlabel(ym))}: ${esc(eur(tot))}"><circle cx="100" cy="100" r="${R}" fill="none" stroke="var(--line)" stroke-width="${W}"/>${tot>0?arcs:''}</svg>`;
+  let h=`<div class="card ringcard"><div class="ringwrap">${svg}<div class="ringc"><small>Wirtschaftsgeld</small><b>${eur(tot)}</b><small>${esc(mlabel(ym))}</small></div></div><p class="ringmsg">${msg}</p>`;
+  if(tot>0)h+=keys.map(k=>`<div class="cat" style="text-align:left"><span class="dot" style="background:${cl(k)}"></span><span class="n">${nm(k)}</span><span class="p">${Math.round(B[k]/tot*100)}%</span><span class="v">${eur(B[k])}</span></div>`).join('');
   return h+`</div>`;
 }
 function curveCard(k,cur,dayN){
