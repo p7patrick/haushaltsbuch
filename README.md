@@ -57,8 +57,3 @@ Wirtschaftsgeld, Fixkosten pro Person, Einkaufsliste mit Fotos, Kalender, Suche,
 - **Offline:** Einträge werden auf dem Handy gespeichert und abgeglichen, sobald wieder
   Internet da ist.
 
-## Bon-Scan (optional)
-
-In der Einkaufsliste gibt es „Bon fotografieren“ und „Bild wählen“. Die Texterkennung läuft komplett auf dem Handy, das Foto wird nicht hochgeladen und nicht gespeichert.
-Der Ordner `ocr/` (ca. 9 MB) muss zusammen mit den anderen Dateien auf GitHub Pages liegen. Beim ersten Scan lädt das Handy ihn einmal, danach geht es auch offline.
-Nach dem Scan erscheint immer eine Prüfliste. Korrigierte Kategorien merkt sich die App für den nächsten Bon.

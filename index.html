@@ -137,7 +137,6 @@ details>summary{cursor:pointer;color:var(--mute);font-size:14px;margin-top:10px}
 <nav id="nav"></nav>
 <div class="sheet-bg" id="bg"><div class="sheet" id="sheet"></div></div>
 <input type="file" id="impf" accept=".json,application/json" hidden>
-<input type="file" id="scanf" accept="image/*" capture="environment" hidden><input type="file" id="scang" accept="image/*" hidden>
 <script src="config.js"></script>
 <script>
 'use strict';
@@ -550,7 +549,7 @@ function lastPrices(name){
 function shop(){
   const open=list('shop').filter(i=>!isDone(i)),done=list('shop').filter(isDone).sort((a,b)=>RECS.get(b.txId).date.localeCompare(RECS.get(a.txId).date));
   const sub=i=>esc(i.cat)+(i.kind?' · '+KL[i.kind]:'')+esc(forText(i));
-  let h=`<button class="btn" id="newitem" style="margin-top:12px">+ Artikel hinzufügen</button><div class="row" style="gap:8px;margin-top:8px"><button class="btn ghost" id="scanbon" style="flex:1;margin:0">📷 Bon fotografieren</button><button class="btn ghost" id="scanpick" style="flex:1;margin:0">🖼️ Bild wählen</button></div><h2>Einkaufsliste</h2>`;
+  let h=`<button class="btn" id="newitem" style="margin-top:12px">+ Artikel hinzufügen</button><h2>Einkaufsliste</h2>`;
   h+=open.length?`<div class="grid">${open.map(i=>{const lp=lastPrices(i.name)[0];return `<div class="tw"><button class="tile" data-buy="${i.id}">${i.img?`<img src="${i.img}" alt="">`:`<div class="ph">🛒</div>`}<b>${esc(i.name)}</b><small>${sub(i)}${lp?' · zuletzt '+eur(lp.p):''}</small></button><button class="tx" data-delshop="${i.id}" aria-label="Artikel entfernen">✕</button></div>`}).join('')}</div>`:`<div class="card empty">Die Liste ist leer. Fügt Artikel hinzu und tippt sie beim Einkaufen an.</div>`;
   h+=`<h2>Einkaufsverlauf</h2>`;
   h+=done.length?`<div class="card">${done.map(i=>{const t=RECS.get(i.txId);return `<div class="item" style="cursor:default">${i.img?`<img class="sm" src="${i.img}" alt="">`:''}<div class="t"><b>${esc(i.name)}</b><small>${dfmt(t.date)} · ${sub(i)} · ${esc(who(t))}</small></div><span class="amt">${eur(t.amt)}</span><button class="del" data-again="${i.id}" aria-label="Nochmal auf die Liste">＋</button><button class="del" data-undo="${i.id}" aria-label="Rückgängig, Ausgabe entfernen">↩</button></div>`}).join('')}</div>`:`<div class="card empty">Noch nichts abgehakt. Abgehakte Artikel landen automatisch bei den Ausgaben.</div>`;
@@ -742,118 +741,6 @@ function importJson(text){
 }
 
 
-/* ===== Bon-Scan (Texterkennung läuft komplett auf diesem Handy) ===== */
-const BON_SKIP=/(summe|gesamt|zu zahlen|zahlbetrag|total|\bbar\b|bargeld|rückgeld|rueckgeld|retour|wechselgeld|maestro|mastercard|visa|girocard|bankomat|\bkarte\b|mwst|\bust\b|netto|brutto|steuer|ihr einkauf|vielen dank|\bdanke\b|\buid\b|\btel\b|www\.|filiale|kassa|\bbon\b|beleg|bonus|punkte|zahlung|gegeben|artikel\b|anzahl)/i;
-const BON_DISC=/(rabatt|ersparnis|aktion|preisvorteil|gutschein|coupon|nachlass)/i;
-const BON_PRICE=/(-?\s?\d{1,4}[.,]\s?\d{2})\s*(-)?\s*(?:€|eur)?\s*[A-Za-z]?\s*$/i;
-const BON_KEYS=[[/benzin|diesel|super\s?95|tankstelle/,'Benzin'],[/reinig|spül|spuel|waschmittel|weichspül|geschirr|müllsack|muellsack|wc[ -]|putz|schwamm|entkalk|maschinentabs/,'Reinigungsmittel'],[/shampoo|seife|zahn|dusch|creme|deo\b|rasier|haarspülung|lotion|wattepad|binden|tampon|windel|lippen|sonnencreme|körper|koerper/,'Kosmetik/Körperpflege'],[/magnesium|vitamin|zink\b|omega|eisen\b|kapsel|nahrungsergänz|kurkuma|probiotik/,'Nahrungsergänzungsmittel'],[/kerze|räucher|raeucher|batterie|glühbirne|duft|streichholz|folie\b|backpapier|servietten|alufolie/,'Haushalt/Sonstiges'],[/riegel|snack|croissant|kaffee to go|sandwich|energy|eistee|limo\b|red bull|brezel/,'Unterwegs/Snacks']];
-const bonNorm=s=>String(s||'').toLowerCase().replace(/[^a-zäöüß ]/g,' ').replace(/\s+/g,' ').trim();
-const bonTitle=s=>/[a-zäöü]/.test(s)?s:s.toLowerCase().replace(/(^|[ \-\/])([a-zäöü])/g,(m,a,b)=>a+b.toUpperCase());
-function parseReceipt(text){
-  const lines=String(text||'').split(/\r?\n/).map(l=>l.replace(/[|_~]/g,' ').replace(/\s+/g,' ').trim()).filter(Boolean);
-  let date='',total=null;const items=[];
-  for(const L of lines){
-    if(!date){const m=L.match(/(\d{1,2})[.\-\/](\d{1,2})[.\-\/](\d{4}|\d{2})\b/);
-      if(m){let d=+m[1],mo=+m[2],y=+m[3];if(y<100)y+=2000;if(d>=1&&d<=31&&mo>=1&&mo<=12&&y>2000)date=y+'-'+String(mo).padStart(2,'0')+'-'+String(d).padStart(2,'0')}}
-    const pm=L.match(BON_PRICE);
-    if(/(summe|zu zahlen|zahlbetrag|gesamt|total)/i.test(L)&&pm){const v=Math.abs(num(pm[1].replace(/\s/g,'')));if(total==null||/summe|zu zahlen/i.test(L))total=v;continue}
-    if(!pm)continue;
-    let p=num(pm[1].replace(/\s/g,''));if(pm[2])p=-Math.abs(p);
-    let name=L.slice(0,pm.index).trim();
-    const letters=name.replace(/\b(kg|st|stk|stück|x|eur|€)\b/gi,'').replace(/[\d.,\s×*x\/€\-]/gi,'');
-    if(letters.length<2){ // Zusatzzeile wie "2 x 1,29" oder "0,456 kg x 3,99"
-      const prev=items[items.length-1],q=name.match(/^(\d+)\s*[x×*]/i);
-      if(prev&&q&&+q[1]>1)prev.n+=' ×'+q[1];continue}
-    if(BON_SKIP.test(name))continue;
-    if(p<0||BON_DISC.test(name)){const prev=items[items.length-1];if(prev){prev.p=Math.round((prev.p-Math.abs(p))*100)/100}continue}
-    name=name.replace(/^\d{3,}\s+/,'').replace(/^[\W_]+|[\W_]+$/g,'').trim();
-    if(name.length<2||!(p>0))continue;
-    items.push({n:bonTitle(name),p,on:1});
-  }
-  return{date,total,items:items.filter(i=>i.p>0)};
-}
-let BONMAP=null;
-function bonLearned(){
-  if(BONMAP)return BONMAP;BONMAP=new Map();
-  list('tx').forEach(t=>{if(t.note&&t.cat&&!t.fx&&t.cat!=='Fixkosten')BONMAP.set(bonNorm(t.note),{cat:t.cat,kind:t.kind})});
-  list('cm').forEach(m=>BONMAP.set(m.nk,{cat:m.cat,kind:m.kind}));
-  return BONMAP;
-}
-function bonGuess(name){
-  const nk=bonNorm(name),m=bonLearned().get(nk);if(m)return m;
-  for(const[re,c] of BON_KEYS)if(re.test(nk))return{cat:c};
-  return{cat:'Lebensmittel'};
-}
-let BON=null;
-function loadScript(src){return new Promise((ok,no)=>{if(window.Tesseract)return ok();const s=document.createElement('script');s.src=src;s.onload=ok;s.onerror=()=>no(new Error('Texterkennung konnte nicht geladen werden'));document.head.appendChild(s)})}
-function bonPrep(file){return new Promise((ok,no)=>{const r=new FileReader();r.onerror=no;r.onload=()=>{const im=new Image();im.onerror=no;im.onload=()=>{
-  const sc=Math.min(2,1500/im.width),c=document.createElement('canvas');c.width=Math.round(im.width*sc);c.height=Math.round(im.height*sc);
-  const x=c.getContext('2d');x.drawImage(im,0,0,c.width,c.height);const d=x.getImageData(0,0,c.width,c.height),a=d.data,h=new Uint32Array(256);
-  for(let i=0;i<a.length;i+=4){const g=(a[i]*.3+a[i+1]*.59+a[i+2]*.11)|0;a[i]=g;h[g]++}
-  const n=c.width*c.height;let lo=0,hi=255,s=0;while(lo<255&&(s+=h[lo])<n*.02)lo++;s=0;while(hi>0&&(s+=h[hi])<n*.02)hi--;const k=hi>lo+10?255/(hi-lo):1;
-  for(let i=0;i<a.length;i+=4){const v=Math.max(0,Math.min(255,((a[i]-lo)*k)|0));a[i]=a[i+1]=a[i+2]=v}
-  x.putImageData(d,0,0);ok(c)};im.src=r.result};r.readAsDataURL(file)})}
-async function bonOcr(file,onP){
-  await loadScript('ocr/tesseract.min.js');
-  const base=new URL('ocr/',location.href).href;
-  const w=await Tesseract.createWorker('deu',1,{workerPath:base+'worker.min.js',corePath:base,langPath:base,gzip:true,logger:m=>{if(m.status==='recognizing text')onP(Math.round(m.progress*100))}});
-  await w.setParameters({tessedit_pageseg_mode:'4',preserve_interword_spaces:'1'});
-  const img=await bonPrep(file),res=await w.recognize(img);await w.terminate();return res.data.text||'';
-}
-function startScan(file){
-  BON={rows:[],date:todayS(),pay:'pot',raw:'',total:null,busy:1,pct:0,err:''};
-  drawScan();showSheet();sheetClick=scanClick;
-  bonOcr(file,p=>{BON.pct=p;const e=$('#scanp');if(e)e.textContent=p+' %'}).then(txt=>{
-    const r=parseReceipt(txt);BON.raw=txt;BON.total=r.total;
-    if(r.date&&r.date<=todayS()&&r.date>=String(+todayS().slice(0,4)-1)+'-01-01')BON.date=r.date;
-    BON.rows=r.items.map(i=>{const g=bonGuess(i.n);return{n:i.n,p:i.p,c:g.cat,k:g.kind,on:1}});
-    BON.busy=0;drawScan()}).catch(e=>{BON.busy=0;BON.err=(e&&e.message)||'Die Erkennung hat nicht geklappt.';drawScan()});
-}
-const bonSum=()=>Math.round(sumBy(BON.rows.filter(r=>r.on&&r.p>0),r=>r.p)*100)/100;
-function scanTotals(){
-  const s=bonSum(),t=BON.total;
-  return `Summe der Zeilen <b>${eur(s)}</b>`+(t!=null?(Math.abs(s-t)<.005?` · passt zur Bon-Summe ✓`:` · Bon-Summe ${eur(t)} (Differenz ${eur(Math.abs(s-t))})`):'');
-}
-function drawScan(){
-  const B=BON;let h=`<b style="font-size:18px">Bon prüfen</b>`;
-  if(B.busy){h+=`<p class="mut" style="margin:14px 0">Der Bon wird auf diesem Handy gelesen. Das dauert etwa eine halbe Minute. <b id="scanp">${B.pct} %</b></p><button class="btn ghost" id="scancancel">Abbrechen</button>`;$('#sheet').innerHTML=h;return}
-  if(B.err)h+=`<p class="mut" style="margin:10px 0">${esc(B.err)} Ihr könnt die Zeilen auch von Hand eintragen.</p>`;
-  else h+=`<p class="mut" style="margin:6px 0 10px;font-size:14px">${B.rows.length?'Bitte kurz prüfen. Namen, Preise und Kategorien lassen sich ändern, Haken weg lässt eine Zeile weg.':'Es wurden keine Artikelzeilen erkannt. Versucht es mit mehr Licht und einem glatt gelegten Bon oder tragt die Zeilen von Hand ein.'}</p>`;
-  h+=`<div style="max-height:42vh;overflow:auto">`+B.rows.map((r,i)=>`<div class="card" style="padding:10px;margin:0 0 8px"><div class="row" style="gap:8px"><input type="checkbox" data-sc="on|${i}" ${r.on?'checked':''} aria-label="Zeile übernehmen" style="width:22px;height:22px"><input class="amount" style="font-size:16px;flex:1;min-width:0;padding:8px" data-sc="n|${i}" value="${esc(r.n)}" aria-label="Name"><input class="amount" style="font-size:16px;width:84px;padding:8px" inputmode="decimal" data-sc="p|${i}" value="${fmtIn(r.p.toFixed(2))}" aria-label="Preis"><button class="del" data-scdel="${i}" aria-label="Zeile entfernen">✕</button></div><select data-sc="c|${i}" aria-label="Kategorie" style="margin-top:8px;width:100%;padding:8px;font:inherit;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink)">${CATS.filter(c=>c[0]!=='Fixkosten').map(c=>`<option ${c[0]===r.c?'selected':''}>${esc(c[0])}</option>`).join('')}</select></div>`).join('')+`</div>`;
-  h+=`<button class="btn ghost" id="scanadd">+ Zeile hinzufügen</button><p class="mut" id="scantot" style="margin:6px 0;font-size:14px">${scanTotals()}</p>`;
-  h+=`<label class="l">Datum</label><input type="date" id="scandate" value="${B.date}" style="width:100%;padding:10px;font:inherit;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink)"><label class="l">Bezahlt aus</label><div id="scanpay">${payChips('data-sp',B.pay,true)}</div>`;
-  if(B.raw)h+=`<details style="margin:10px 0"><summary class="mut small">Erkannten Text anzeigen</summary><pre style="white-space:pre-wrap;font-size:12px" id="scanraw">${esc(B.raw)}</pre></details>`;
-  h+=`<button class="btn" id="scanok">Übernehmen</button><button class="btn ghost" id="scancancel">Abbrechen</button>`;
-  $('#sheet').innerHTML=h;
-}
-function scanClick(e){
-  const t=e.target.closest('button');if(!t||!BON)return;
-  if(t.dataset.sp){BON.pay=t.dataset.sp;$('#scanpay').innerHTML=payChips('data-sp',BON.pay,true)}
-  else if(t.dataset.scdel!=null){BON.rows.splice(+t.dataset.scdel,1);drawScan()}
-  else if(t.id==='scanadd'){BON.rows.push({n:'',p:0,c:'Lebensmittel',on:1});drawScan()}
-  else if(t.id==='scancancel'){BON=null;hideSheet()}
-  else if(t.id==='scanok'){
-    BON.date=$('#scandate').value||todayS();
-    const use=BON.rows.filter(r=>r.on&&r.p>0&&r.n.trim());
-    if(!use.length){toast('Keine Zeile zum Übernehmen.');return}
-    use.forEach(r=>{
-      put({id:uid(),k:'tx',amt:r.p,cat:r.c,kind:r.c==='Lebensmittel'&&r.k?r.k:undefined,pay:BON.pay,date:BON.date,note:r.n.trim()});
-      const nk=bonNorm(r.n),cur=bonLearned().get(nk);
-      if(nk&&(!cur||cur.cat!==r.c)){put({id:'cm-'+nk.replace(/ /g,'_').slice(0,48),k:'cm',nk,cat:r.c,kind:r.k});BONMAP=null}
-    });
-    const n=use.length,s=bonSum();BON=null;hideSheet();render();toast(n+' Ausgaben gebucht ('+eur(s)+').');
-  }
-}
-document.addEventListener('input',e=>{
-  const d=e.target.dataset&&e.target.dataset.sc;if(!d||!BON)return;const[f,i]=d.split('|'),r=BON.rows[+i];if(!r)return;
-  if(f==='n')r.n=e.target.value;else if(f==='p'){const v=num(e.target.value);r.p=isFinite(v)?v:0}else if(f==='c')r.c=e.target.value;
-  const el=$('#scantot');if(el)el.innerHTML=scanTotals()});
-document.addEventListener('change',e=>{
-  const d=e.target.dataset&&e.target.dataset.sc;if(!d||!BON)return;const[f,i]=d.split('|');
-  if(f==='on'){BON.rows[+i].on=e.target.checked?1:0;const el=$('#scantot');if(el)el.innerHTML=scanTotals()}
-  else if(f==='c'){const r=BON.rows[+i];r.c=e.target.value;if(r.c!=='Lebensmittel')r.k=undefined}});
-['scanf','scang'].forEach(id=>$('#'+id).addEventListener('change',e=>{const fl=e.target.files[0];e.target.value='';if(fl)startScan(fl)}));
-
 /* ===== Hinweise & Rückfragen (statt Browser-Dialoge) ===== */
 function toast(m){let t=$('#toast');if(!t){t=document.createElement('div');t.id='toast';t.setAttribute('role','status');document.body.appendChild(t)}t.textContent=m;t.className='show';clearTimeout(toast.t);toast.t=setTimeout(()=>{t.className=''},3800)}
 function ask(msg,okLabel){return new Promise(res=>{const d=document.createElement('div');d.className='sheet-bg open';d.style.zIndex=20;d.innerHTML=`<div class="sheet"><p style="font-size:17px;font-weight:600;margin:4px 0 14px">${esc(msg)}</p><button class="btn" data-y>${esc(okLabel||'Löschen')}</button><button class="btn ghost" data-n>Abbrechen</button></div>`;d.onclick=e=>{const b=e.target.closest('button');if(b||e.target===d){d.remove();res(!!(b&&b.hasAttribute('data-y')))}};document.body.appendChild(d)})}
@@ -951,8 +838,6 @@ document.addEventListener('click',e=>{
   else if(d.per){F.per=d.per;const td=todayS();F.pv=F.per==='month'?td.slice(0,7):F.per==='year'?td.slice(0,4):'';render()}
   else if(d.pn){F.pv=F.per==='month'?shift(F.pv,+d.pn):String(+F.pv+ +d.pn);render()}
   else if(t.id==='newitem')openItem();
-  else if(t.id==='scanbon')$('#scanf').click();
-  else if(t.id==='scanpick')$('#scang').click();
   else if(d.buy)openBuy(d.buy);
   else if(d.delshop){ask('Artikel von der Liste entfernen?','Entfernen').then(y=>{if(y){remove(d.delshop);render()}})}
   else if(d.undo)undoBuy(d.undo);
