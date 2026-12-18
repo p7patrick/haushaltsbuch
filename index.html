@@ -758,6 +758,7 @@ function more(){
     :`<p class="mut" style="margin:8px 0 0;font-size:14px">Dieses Gerät ist noch nicht mit dem gemeinsamen Haushalt verbunden. Die Daten bleiben nur auf diesem Handy.</p>`;
   h+=`</div><h2>Dieses Handy gehört</h2><div class="chips">${PP.map(p=>`<button class="chip ${ME===p[0]?'on':''}" data-setme="${p[0]}">${p[1]}</button>`).join('')}</div>`;
   h+=`<h2>Kategorien</h2><div class="card"><p class="mut" style="margin:0 0 8px;font-size:14px">Eigene Kategorien anlegen, umbenennen und färben. Gilt für euch beide.</p><button class="btn ghost" id="editcats">Kategorien bearbeiten</button></div>`;
+  h+=`<h2>Neustart</h2><div class="card"><p class="mut" style="margin:0 0 8px;font-size:14px">Löscht alle Einträge und die Einkaufsliste, zum Beispiel nach dem Ausprobieren. Kategorien bleiben. Am besten vorher eine Excel-Sicherung speichern.</p><button class="btn ghost" id="wipeall">Alle Einträge löschen</button></div>`;
   h+=`<h2>Sicherung</h2><div class="card"><p class="mut" style="margin:0 0 8px;font-size:14px">Speichert alle Daten unverschlüsselt als Datei. Die Excel-Datei ist zum Auswerten, die JSON-Datei zum Wiederherstellen. Bewahrt sie sicher auf.</p><button class="btn" id="expxlsx">Excel-Sicherung speichern (.xlsx)</button><button class="btn ghost" id="expfile">Technische Sicherung (JSON, zum Wiederherstellen)</button><button class="btn ghost" id="impfile">Sicherung einspielen</button></div>`;
   return h;
 }
@@ -880,6 +881,7 @@ document.addEventListener('click',e=>{
   else if(t.id==='expfile')exportJson();
   else if(t.id==='expxlsx')exportXlsx();
   else if(t.id==='editcats')openCats();
+  else if(t.id==='wipeall'){const n=list('tx').length+list('shop').length;if(!n){toast('Es gibt nichts zu löschen.');return}ask('Wirklich alle '+n+' Einträge löschen? Das lässt sich nicht rückgängig machen.').then(y=>{if(!y)return;list('tx').concat(list('shop')).forEach(x=>remove(x.id));toast('Alles gelöscht. Ihr startet frisch.');render()})}
   else if(t.id==='impfile')$('#impf').click();
 });
 $('#sheet').addEventListener('click',e=>{if(sheetClick)sheetClick(e)});
