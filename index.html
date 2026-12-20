@@ -487,10 +487,39 @@ function lastPrices(name){
   const k=name.trim().toLowerCase();
   return list('shop').filter(i=>i.name.trim().toLowerCase()===k&&isDone(i)).map(i=>({d:RECS.get(i.txId).date,p:RECS.get(i.txId).amt})).sort((a,b)=>b.d.localeCompare(a.d));
 }
+let LSEL='main';
+const lsOf=i=>i.ls||'main';
+function shopLists(){const c=list('cfg').find(x=>x.id==='cfg-lists');return [{id:'main',name:(c&&c.mainName)||'Einkaufsliste'}].concat(c&&Array.isArray(c.lists)?c.lists:[])}
+function saveLists(L,mainName){const c=list('cfg').find(x=>x.id==='cfg-lists');put({id:'cfg-lists',k:'cfg',mainName:mainName!==undefined?mainName:(c&&c.mainName)||'',lists:L})}
+function openList(id){
+  const L=shopLists(),cur=id?L.find(x=>x.id===id):null;
+  $('#sheet').innerHTML=`<b style="font-size:18px">${cur?'Liste bearbeiten':'Neue Einkaufsliste'}</b><p class="mut small" style="margin:6px 0 4px">z. B. Supermarkt, Bauernmarkt, Drogerie</p>
+  <input class="f" id="lname" placeholder="Name der Liste" value="${esc(cur?cur.name:'')}" maxlength="30" autocomplete="off">
+  <button class="btn" id="lok">${cur?'Speichern':'Liste anlegen'}</button>${cur&&cur.id!=='main'?'<button class="btn ghost" id="ldel">Liste löschen</button>':''}<button class="btn ghost" id="cancel">Abbrechen</button>`;
+  showSheet();sheetClick=e=>{const t=e.target.closest('button');if(!t)return;
+    if(t.id==='cancel')hideSheet();
+    else if(t.id==='lok'){const n=$('#lname').value.trim();if(!n){$('#lname').focus();return}
+      if(L.some(x=>x.id!==(cur&&cur.id)&&x.name.toLowerCase()===n.toLowerCase())){toast('Diesen Namen gibt es schon.');return}
+      const c=list('cfg').find(x=>x.id==='cfg-lists'),others=(c&&c.lists)||[];
+      if(!cur){const nid='l'+uid();saveLists(others.concat([{id:nid,name:n}]));LSEL=nid;kvSet('lsel',nid)}
+      else if(cur.id==='main')saveLists(others,n===('Einkaufsliste')?'':n);
+      else saveLists(others.map(x=>x.id===cur.id?{...x,name:n}:x));
+      hideSheet();render()}
+    else if(t.id==='ldel'){const k=list('shop').filter(i=>lsOf(i)===cur.id).length;
+      ask('„'+cur.name+'“ löschen? '+(k?k+' Einträge wandern in „'+L[0].name+'“.':''),'Löschen').then(y=>{if(!y)return;
+        list('shop').filter(i=>lsOf(i)===cur.id).forEach(i=>{i.ls='main';touch(i)});
+        const c=list('cfg').find(x=>x.id==='cfg-lists');saveLists(((c&&c.lists)||[]).filter(x=>x.id!==cur.id));
+        LSEL='main';kvSet('lsel','main');hideSheet();render()})}};
+  setTimeout(()=>$('#lname')&&$('#lname').focus(),60);
+}
 function shop(){
-  const open=list('shop').filter(i=>!isDone(i)),done=list('shop').filter(isDone).sort((a,b)=>RECS.get(b.txId).date.localeCompare(RECS.get(a.txId).date));
+  const LS=shopLists();if(!LS.some(x=>x.id===LSEL))LSEL='main';const curL=LS.find(x=>x.id===LSEL);
+  const all=list('shop'),mine=all.filter(i=>lsOf(i)===LSEL);
+  const open=mine.filter(i=>!isDone(i)),done=mine.filter(isDone).sort((a,b)=>RECS.get(b.txId).date.localeCompare(RECS.get(a.txId).date));
   const sub=i=>esc(i.cat)+(i.kind?' · '+KL[i.kind]:'')+esc(forText(i));
-  let h=`<button class="btn" id="newprod" style="margin-top:12px">+ Produkt erfassen</button><button class="btn ghost" id="newitem">Auf die Einkaufsliste setzen</button><h2>Einkaufsliste</h2>`;
+  let h=`<button class="btn" id="newprod" style="margin-top:12px">+ Produkt erfassen</button><button class="btn ghost" id="newitem">Auf die Liste „${esc(curL.name)}“ setzen</button>
+  <h2>Einkaufslisten</h2><div class="hscroll" id="lsbar">${LS.map(x=>{const n=all.filter(i=>lsOf(i)===x.id&&!isDone(i)).length;return `<button class="chip ${x.id===LSEL?'on':''}" data-ls="${esc(x.id)}">${esc(x.name)}${n?' · '+n:''}</button>`}).join('')}<button class="chip" id="newlist">＋ Liste</button></div>
+  <div class="row" style="margin:2px 0 0"><h2 style="margin:8px 0">${esc(curL.name)}</h2><button class="chip" id="editlist" aria-label="Liste bearbeiten">✎ Bearbeiten</button></div>`;
   h+=open.length?`<div class="grid">${open.map(i=>{const lp=lastPrices(i.name)[0];return `<div class="tw"><button class="tile" data-buy="${i.id}">${i.img?`<img src="${i.img}" alt="">`:`<div class="ph">🛒</div>`}<b>${esc(i.name)}</b><small>${sub(i)}${lp?' · zuletzt '+eur(lp.p):''}</small></button><button class="tx" data-delshop="${i.id}" aria-label="Artikel entfernen">✕</button></div>`}).join('')}</div>`:`<div class="card empty">Die Liste ist leer. Fügt Artikel hinzu und tippt sie beim Einkaufen an.</div>`;
   h+=`<h2>Einkaufsverlauf</h2>`;
   h+=done.length?`<div class="card">${done.map(i=>{const t=RECS.get(i.txId);return `<div class="item" style="cursor:default">${i.img?`<img class="sm" src="${i.img}" alt="">`:''}<div class="t"><b>${esc(i.name)}</b><small>${dfmt(t.date)} · ${sub(i)} · ${esc(who(t))}</small></div><span class="amt">${eur(t.amt)}</span><button class="del" data-again="${i.id}" aria-label="Nochmal auf die Liste">＋</button><button class="del" data-undo="${i.id}" aria-label="Rückgängig, Ausgabe entfernen">↩</button></div>`}).join('')}</div>`:`<div class="card empty">Noch nichts abgehakt. Abgehakte Artikel landen automatisch bei den Ausgaben.</div>`;
@@ -510,7 +539,7 @@ function forHtml(fv){
 
 let g={};
 function openItem(){
-  g={name:'',cat:'Lebensmittel',kind:'',img:'',for:{}};drawItem();showSheet();sheetClick=itemClick;
+  g={name:'',cat:'Lebensmittel',kind:'',img:'',for:{},ls:LSEL};drawItem();showSheet();sheetClick=itemClick;
 }
 function drawItem(keep){
   if(keep){const el=$('#iname');if(el)g.name=el.value}
@@ -520,21 +549,23 @@ function drawItem(keep){
   <datalist id="known">${known.map(n=>`<option value="${esc(n)}">`).join('')}</datalist>
   <input type="file" accept="image/*" capture="environment" id="file" hidden><input type="file" accept="image/*" id="fileg" hidden>
   <div class="chips" style="margin-top:0"><button class="chip" id="pickg" type="button">🖼 Aus Galerie wählen</button></div>
-  <label class="l">Kategorie</label><div class="chips">${VAR.map(c=>`<button class="chip ${g.cat===c?'on':''}" data-ic="${c}">${c}</button>`).join('')}</div>
+  ${shopLists().length>1?`<label class="l">Liste</label><div class="hscroll">${shopLists().map(x=>`<button class="chip ${g.ls===x.id?'on':''}" data-il="${esc(x.id)}">${esc(x.name)}</button>`).join('')}</div>`:''}
+  <label class="l">Kategorie</label><div class="chips">${VAR.map(c=>`<button class="chip ${g.cat===c?'on':''}" data-ic="${esc(c)}">${esc(c)}</button>`).join('')}</div>
   ${g.cat==='Lebensmittel'?kindChips('data-ik',g.kind):''}
   ${forHtml(g.for)}
   <button class="btn" id="itemok">Auf die Liste</button><button class="btn ghost" id="cancel">Abbrechen</button>`;
 }
 function itemClick(e){
   const t=e.target.closest('button');if(!t)return;
-  if(t.dataset.ic){const el=$('#iname');if(el)g.name=el.value;g.cat=t.dataset.ic;if(g.cat!=='Lebensmittel')g.kind='';drawItem(true)}
+  if(t.dataset.il){const el=$('#iname');if(el)g.name=el.value;g.ls=t.dataset.il;drawItem(true)}
+  else if(t.dataset.ic){const el=$('#iname');if(el)g.name=el.value;g.cat=t.dataset.ic;if(g.cat!=='Lebensmittel')g.kind='';drawItem(true)}
   else if(t.dataset.ik){g.kind=t.dataset.ik;drawItem(true)}
   else if(t.dataset.fw){const el=$('#iname');if(el)g.name=el.value;const [k,d]=t.dataset.fw.split('|');bumpFor(g.for,k,+d);drawItem(true)}
   else if(t.id==='pick')$('#file').click();
   else if(t.id==='pickg')$('#fileg').click();
   else if(t.id==='cancel')hideSheet();
   else if(t.id==='itemok'){const n=$('#iname').value.trim();if(!n){$('#iname').focus();return}
-    put({id:uid(),k:'shop',name:n,cat:g.cat,kind:g.kind||undefined,img:g.img||undefined,for:Object.keys(g.for).length?{...g.for}:undefined,by:ME});hideSheet();render()}
+    put({id:uid(),k:'shop',ls:g.ls&&g.ls!=='main'?g.ls:undefined,name:n,cat:g.cat,kind:g.kind||undefined,img:g.img||undefined,for:Object.keys(g.for).length?{...g.for}:undefined,by:ME});hideSheet();LSEL=g.ls||'main';kvSet('lsel',LSEL);render()}
 }
 let bid=null,bpay='P',bfor={};
 function openBuy(id){
@@ -556,7 +587,7 @@ function openBuy(id){
       it.done=1;it.txId=tx.id;touch(it);hideSheet();render()}};
 }
 function undoBuy(id){const i=RECS.get(id);if(!i)return;if(i.txId)remove(i.txId);i.done=0;delete i.txId;touch(i);render()}
-function again(id){const i=RECS.get(id);if(!i)return;put({id:uid(),k:'shop',name:i.name,cat:i.cat,kind:i.kind,img:i.img,for:i.for,by:ME});render()}
+function again(id){const i=RECS.get(id);if(!i)return;put({id:uid(),k:'shop',ls:i.ls,name:i.name,cat:i.cat,kind:i.kind,img:i.img,for:i.for,by:ME});render()}
 
 const PP=[['P',PEOPLE.P],['T',PEOPLE.T]];
 /* --- Produkt bearbeiten --- */
@@ -870,6 +901,9 @@ document.addEventListener('click',e=>{
   else if(d.per){F.per=d.per;const td=todayS();F.pv=F.per==='month'?td.slice(0,7):F.per==='year'?td.slice(0,4):'';render()}
   else if(d.pn){F.pv=F.per==='month'?shift(F.pv,+d.pn):String(+F.pv+ +d.pn);render()}
   else if(t.id==='newitem')openItem();
+  else if(d.ls){LSEL=d.ls;kvSet('lsel',LSEL);render()}
+  else if(t.id==='newlist'){openList(null)}
+  else if(t.id==='editlist'){openList(LSEL)}
   else if(d.buy)openBuy(d.buy);
   else if(d.delshop){ask('Artikel von der Liste entfernen?','Entfernen').then(y=>{if(y){remove(d.delshop);render()}})}
   else if(d.undo)undoBuy(d.undo);
@@ -900,7 +934,7 @@ document.addEventListener('keydown',e=>{if(e.key==='Enter'&&GATE){const b=docume
 async function boot(){
   IDB=await openDB();
   (await recAll()).forEach(r=>RECS.set(r.id,fixCat(r)));
-  ME=await kvGet('me')||null;LASTPAY=await kvGet('lastpay')||null;LASTCAT=await kvGet('lastcat')||null;EXPM=(await kvGet('expm'))||'';CURSOR=(await kvGet('cursor'))||CURSOR;
+  ME=await kvGet('me')||null;LASTPAY=await kvGet('lastpay')||null;LSEL=(await kvGet('lsel'))||'main';LASTCAT=await kvGet('lastcat')||null;EXPM=(await kvGet('expm'))||'';CURSOR=(await kvGet('cursor'))||CURSOR;
   if(REMOTE){SESS=(await kvGet('sess'))||null;KEY=(await kvGet('key'))||null}
   await nextGate();
   if('serviceWorker' in navigator&&/^https?:$/.test(location.protocol))navigator.serviceWorker.register('sw.js').catch(()=>{});
