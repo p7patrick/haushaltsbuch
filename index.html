@@ -408,7 +408,7 @@ function foodCard(c){
 const who=r=>PEOPLE[r.pay]||'Ohne Zahler';
 function rowHtml(r,part){
   const shown=part==null?r.amt:part;
-  return `<div class="item" data-edit="${r.id}">${r.img?`<img class="sm" src="${r.img}" alt="">`:''}<div class="t"><b>${r.qty>1?r.qty+'× ':''}${esc(r.note||r.cat||'Produkt')}<span class="tag">${esc(who(r))}</span></b><small>${dfmt(r.date)} · ${esc(r.cat)}${r.kind?' · '+KL[r.kind]:''}${forText(r)}${Math.abs(shown-r.amt)>.004?' · von '+eur(r.amt):''}</small></div><span class="amt">${eur(shown)}</span></div>`;
+  return `<div class="item" data-edit="${r.id}">${r.img?`<img class="sm" src="${r.img}" alt="">`:''}<div class="t"><b>${r.qty>1?r.qty+'× ':''}${r.kg?fkg(r.kg)+' kg ':''}${esc(r.note||r.cat||'Produkt')}<span class="tag">${esc(who(r))}</span></b><small>${dfmt(r.date)} · ${esc(r.cat)}${r.kind?' · '+KL[r.kind]:''}${forText(r)}${Math.abs(shown-r.amt)>.004?' · von '+eur(r.amt):''}</small></div><span class="amt">${eur(shown)}</span></div>`;
 }
 function entries(){
   const l=list('tx').filter(r=>r.date.slice(0,7)===ym).sort((a,b)=>b.date.localeCompare(a.date)||b.ts-a.ts);
@@ -593,7 +593,7 @@ const PP=[['P',PEOPLE.P],['T',PEOPLE.T]];
 /* --- Produkt bearbeiten --- */
 let f={};
 function openTx(rec){
-  f={id:rec.id,amt:fmtIn(rec.amt),cat:rec.cat||'Lebensmittel',kind:rec.kind||'',pay:rec.pay,date:rec.date,note:rec.note||'',for:rec.for?{...rec.for}:{},img:rec.img||'',qty:rec.qty||1};
+  f={id:rec.id,amt:fmtIn(rec.amt),cat:rec.cat||'Lebensmittel',kind:rec.kind||'',pay:rec.pay,date:rec.date,note:rec.note||'',for:rec.for?{...rec.for}:{},img:rec.img||'',qty:rec.qty||1,kg:rec.kg?fkg(rec.kg):''};
   drawTx();showSheet();sheetClick=txClick;
 }
 function capTx(){const a=$('#amt');if(a){f.amt=a.value;f.note=$('#note').value;f.date=$('#dt').value}}
@@ -602,6 +602,7 @@ function drawTx(){
   ${f.img?`<div class="row" style="justify-content:flex-start;gap:12px;margin:10px 0"><img class="thumb" src="${f.img}" alt="Foto"><button class="btn ghost sm" id="delimg" style="margin:0">Foto entfernen</button></div>`:''}
   <input class="amount" id="amt" inputmode="decimal" placeholder="Preis gesamt in €" value="${esc(f.amt)}" aria-label="Preis gesamt">
   <div class="row" style="gap:8px;margin:4px 0"><span class="mut small">Preis gesamt. Anzahl</span><span style="flex:1"></span><button class="chip" data-eq="-1" aria-label="Eine weniger">−</button><b style="min-width:22px;text-align:center">${f.qty}</b><button class="chip" data-eq="1" aria-label="Eine mehr">+</button></div>
+  <div class="row" style="gap:8px;margin:4px 0;flex-wrap:nowrap"><span class="mut small">Gewicht (optional)</span><span style="flex:1"></span><input class="f" id="ekg" inputmode="decimal" placeholder="kg" value="${esc(f.kg)}" style="width:96px;margin:0;text-align:right" aria-label="Gewicht in Kilogramm"><span class="mut">kg</span></div>
   <label class="l">Kategorie</label><div class="chips">${VAR.map(c=>`<button class="chip ${f.cat===c?'on':''}" data-fc="${c}">${c}</button>`).join('')}</div>
   ${f.cat==='Lebensmittel'?kindChips('data-fk',f.kind):''}
   ${forHtml(f.for)}
@@ -623,13 +624,13 @@ function txClick(e){
     const a=num(f.amt);if(!(a>0)){$('#amt').focus();return}
     if(!PEOPLE[f.pay]){toast('Bitte wählen, wer bezahlt hat.');return}
     const date=f.date||todayS(),fo=Object.keys(f.for||{}).length?{...f.for}:undefined;
-    const r=RECS.get(f.id);Object.assign(r,{amt:a,cat:f.cat,kind:f.cat==='Lebensmittel'&&f.kind?f.kind:undefined,pay:f.pay,date,note:f.note,for:fo,img:f.img||undefined,qty:f.qty>1?f.qty:undefined});touch(r);
+    const r=RECS.get(f.id);Object.assign(r,{amt:a,cat:f.cat,kind:f.cat==='Lebensmittel'&&f.kind?f.kind:undefined,pay:f.pay,date,note:f.note,for:fo,img:f.img||undefined,qty:f.qty>1?f.qty:undefined,kg:num($('#ekg')?$('#ekg').value:'')>0?num($('#ekg').value):undefined});touch(r);
     ym=date.slice(0,7);hideSheet();render();
   }
 }
 
 /* ===== Produkt erfassen: Foto, Preis, bezahlt von, für wen ===== */
-let Q={date:todayS(),pay:null,cat:'Lebensmittel',n:0,sum:0,img:'',name:'',amt:'',hint:'',for:{},qty:1,open:false,catSet:false};
+let Q={date:todayS(),pay:null,cat:'Lebensmittel',n:0,sum:0,img:'',name:'',amt:'',hint:'',for:{},qty:1,mode:'st',kg:'',open:false,catSet:false};
 let LASTPAY=null,LASTCAT=null;
 function recentProducts(){
   const seen=new Map();
@@ -641,17 +642,18 @@ function openQuick(){
   if(!Q.catSet){if(VAR.includes(LASTCAT))Q.cat=LASTCAT;Q.catSet=true}
   if(!VAR.includes(Q.cat))Q.cat=VAR[0];
   if(!Q.n)Q.date=todayS();
-  Q.img='';Q.name='';Q.amt='';Q.hint='';Q.for={};Q.qty=1;
+  Q.img='';Q.name='';Q.amt='';Q.hint='';Q.for={};Q.qty=1;Q.mode='st';Q.kg='';
   drawQuick();showSheet();sheetClick=quickClick;
   setTimeout(()=>{const a=$('#qamt');a&&a.focus()},60);
 }
-document.addEventListener('input',e=>{if(e.target.id==='qamt'){Q.amt=e.target.value;const t=$('#qtot');if(t)t.textContent=qTotTxt()}});
+document.addEventListener('input',e=>{if(e.target.id==='qname'){Q.name=e.target.value;const t=$('#qtot');if(t&&Q.mode==='kg')t.textContent=qTotTxt()}if(e.target.id==='qkg'){Q.kg=e.target.value;const t=$('#qtot');if(t)t.textContent=qTotTxt()}if(e.target.id==='qamt'){Q.amt=e.target.value;const t=$('#qtot');if(t)t.textContent=qTotTxt()}});
 document.addEventListener('toggle',e=>{if(e.target.id==='qdet')Q.open=e.target.open},true);
-function qCapture(){const a=$('#qamt'),n=$('#qname'),d=$('#qdate');if(a)Q.amt=a.value;if(n)Q.name=n.value;if(d)Q.date=d.value||todayS()}
+function qCapture(){const a=$('#qamt'),n=$('#qname'),d=$('#qdate'),k=$('#qkg');if(k)Q.kg=k.value;if(a)Q.amt=a.value;if(n)Q.name=n.value;if(d)Q.date=d.value||todayS()}
 const qCats=()=>VAR.map(c=>`<button class="chip ${Q.cat===c?'on':''}" data-qc="${esc(c)}">${esc(c)}</button>`).join('');
 let QREC=[];
 const qSumText=()=>esc(forPlain({for:Q.for})||'gemeinsam (optional)');
-function qTotTxt(){const u=num(Q.amt);return Q.qty>1&&u>0?'Zusammen '+eur(Math.round(u*Q.qty*100)/100):(Q.qty>1?'Preis gilt pro Stück':'')}
+const fkg=x=>String(Math.round(x*1000)/1000).replace('.',',');
+function qTotTxt(){const u=num(Q.amt);if(Q.mode==='kg'){const k=num(Q.kg),nm=(Q.name||'').trim().toLowerCase(),pv=nm?list('tx').filter(t=>t.kg&&(t.note||'').trim().toLowerCase()===nm).sort((x,y)=>y.date.localeCompare(x.date))[0]:null,pt=pv?' · zuletzt '+eur(pv.amt/pv.kg)+' pro kg':'';return u>0&&k>0?'= '+eur(Math.round(u/k*100)/100)+' pro kg'+pt:(pv?'Zuletzt '+eur(pv.amt/pv.kg)+' pro kg':'Betrag zahlen, Gewicht ist optional')}return Q.qty>1&&u>0?'Zusammen '+eur(Math.round(u*Q.qty*100)/100):(Q.qty>1?'Preis gilt pro Stück':'')}
 function drawQuick(){
   QREC=recentProducts().slice(0,8);
   $('#sheet').innerHTML=`<div class="row"><b style="font-size:18px">Produkt erfassen</b><input class="f" id="qdate" type="date" value="${Q.date}" style="width:auto" aria-label="Datum auf dem Beleg"></div>
@@ -660,7 +662,8 @@ function drawQuick(){
     <button class="btn ghost" id="qcam" style="width:96px;height:96px;padding:0;margin:0;flex:none;overflow:hidden;border-radius:14px" aria-label="Foto aufnehmen">${Q.img?`<img src="${Q.img}" alt="Foto" style="width:100%;height:100%;object-fit:cover">`:'📷<br><small>Foto</small>'}</button>
     <div style="flex:1;min-width:0;display:grid;gap:6px;align-content:space-between"><input class="f" id="qname" list="qnames" placeholder="Name (optional)" value="${esc(Q.name)}" autocomplete="off" style="margin:0"><datalist id="qnames">${QREC.map(t=>`<option value="${esc(t.note)}">`).join('')}</datalist>
     <input class="amount" id="qamt" inputmode="decimal" placeholder="${Q.hint?esc(Q.hint):'Preis in €'}" value="${esc(Q.amt)}" aria-label="Preis" style="margin:0"></div></div>
-  <div class="row" style="gap:8px;margin:0 0 6px"><button class="chip" id="qgal" aria-label="Bild aus der Galerie">🖼️ Galerie</button><span style="flex:1"></span><span class="mut small">Anzahl</span><button class="chip" data-qq="-1" aria-label="Eine weniger">−</button><b id="qqv" style="min-width:22px;text-align:center">${Q.qty}</b><button class="chip" data-qq="1" aria-label="Eine mehr">+</button></div>
+  <div class="row" style="gap:8px;margin:0 0 6px"><button class="chip" id="qgal" aria-label="Bild aus der Galerie">🖼️ Galerie</button><span style="flex:1"></span><button class="chip ${Q.mode==='st'?'on':''}" data-qm="st">Stück</button><button class="chip ${Q.mode==='kg'?'on':''}" data-qm="kg">Kilo</button></div>
+  ${Q.mode==='st'?`<div class="row" style="gap:8px;margin:0 0 6px"><span class="mut small">Preis pro Stück · Anzahl</span><span style="flex:1"></span><button class="chip" data-qq="-1" aria-label="Eine weniger">−</button><b id="qqv" style="min-width:22px;text-align:center">${Q.qty}</b><button class="chip" data-qq="1" aria-label="Eine mehr">+</button></div>`:`<div class="row" style="gap:8px;margin:0 0 6px;flex-wrap:nowrap"><span class="mut small" style="white-space:nowrap">Betrag gesamt · Gewicht</span><span style="flex:1"></span><input class="f" id="qkg" inputmode="decimal" placeholder="kg" value="${esc(Q.kg)}" style="width:96px;margin:0;text-align:right" aria-label="Gewicht in Kilogramm"><span class="mut">kg</span></div>`}
   <p class="mut small" id="qtot" style="margin:0 0 6px;min-height:18px;text-align:right">${qTotTxt()}</p>
   ${QREC.length&&!Q.name?`<div class="hscroll" aria-label="Zuletzt gekauft">${QREC.map((t,i)=>`<button class="chip" data-qr="${i}">${esc(t.note.length>18?t.note.slice(0,17)+'…':t.note)}</button>`).join('')}</div>`:''}
   <label class="l" style="margin-top:2px">Kategorie</label><div class="hscroll" id="qcat">${qCats()}</div>
@@ -670,21 +673,22 @@ function drawQuick(){
 }
 function quickSave(next){
   qCapture();const unit=num(Q.amt);if(!(unit>0)){$('#qamt').focus();return}
-  const a=Math.round(unit*Q.qty*100)/100;
+  const a=Math.round(unit*(Q.mode==='kg'?1:Q.qty)*100)/100,kgv=Q.mode==='kg'?num(Q.kg):0;
   if(!PEOPLE[Q.pay]){toast('Bitte wählen, wer bezahlt hat.');return}
-  const r={id:uid(),k:'tx',amt:a,cat:Q.cat,pay:Q.pay,date:Q.date||todayS()};if(Q.qty>1)r.qty=Q.qty;LASTPAY=Q.pay;LASTCAT=Q.cat;kvSet('lastpay',Q.pay);kvSet('lastcat',Q.cat);
+  const r={id:uid(),k:'tx',amt:a,cat:Q.cat,pay:Q.pay,date:Q.date||todayS()};if(Q.mode!=='kg'&&Q.qty>1)r.qty=Q.qty;if(kgv>0)r.kg=kgv;LASTPAY=Q.pay;LASTCAT=Q.cat;kvSet('lastpay',Q.pay);kvSet('lastcat',Q.cat);
   if(Q.name.trim())r.note=Q.name.trim();if(Q.img)r.img=Q.img;if(Object.keys(Q.for).length)r.for={...Q.for};
   put(r);ym=r.date.slice(0,7);Q.n++;Q.sum=Math.round((Q.sum+a)*100)/100;
-  if(next){Q.img='';Q.name='';Q.amt='';Q.hint='';Q.for={};Q.qty=1;drawQuick();toast('Gespeichert: '+eur(a));setTimeout(()=>{const x=$('#qamt');x&&x.focus()},60);render()}
+  if(next){Q.img='';Q.name='';Q.amt='';Q.hint='';Q.for={};Q.qty=1;Q.kg='';drawQuick();toast('Gespeichert: '+eur(a));setTimeout(()=>{const x=$('#qamt');x&&x.focus()},60);render()}
   else{Q.n=0;Q.sum=0;hideSheet();render();toast('Gespeichert: '+eur(a))}
 }
 function quickClick(e){
   const t=e.target.closest('button');if(!t)return;const d=t.dataset;
   if(d.qp){Q.pay=d.qp;$('#qpay').innerHTML=payChips('data-qp',Q.pay,false)}
   else if(d.qc){Q.cat=d.qc;$('#qcat').innerHTML=qCats();$('#qsum').innerHTML=qSumText()}
+  else if(d.qm){qCapture();Q.mode=d.qm;if(Q.mode==='kg')Q.qty=1;drawQuick()}
   else if(d.qq){qCapture();Q.qty=Math.max(1,Math.min(99,Q.qty+(+d.qq)));$('#qqv').textContent=Q.qty;$('#qtot').textContent=qTotTxt()}
   else if(d.fw){const [k,n]=d.fw.split('|');bumpFor(Q.for,k,+n);$('#qfor').innerHTML=forHtml(Q.for);$('#qsum').innerHTML=qSumText()}
-  else if(d.qr!=null){const r=QREC[+d.qr];if(!r)return;qCapture();Q.name=r.note;Q.cat=r.cat||Q.cat;Q.img=r.img||'';Q.for=r.for?{...r.for}:{};Q.hint='zuletzt '+eur(r.amt/(r.qty||1));drawQuick();setTimeout(()=>{const x=$('#qamt');x&&x.focus()},60)}
+  else if(d.qr!=null){const r=QREC[+d.qr];if(!r)return;qCapture();Q.name=r.note;Q.cat=r.cat||Q.cat;Q.img=r.img||'';Q.for=r.for?{...r.for}:{};if(r.kg){Q.mode='kg';Q.hint='zuletzt '+eur(r.amt)+' · '+fkg(r.kg)+' kg'}else Q.hint='zuletzt '+eur(r.amt/(r.qty||1));drawQuick();setTimeout(()=>{const x=$('#qamt');x&&x.focus()},60)}
   else if(t.id==='qcam')$('#qcamf').click();
   else if(t.id==='qgal')$('#qgalf').click();
   else if(t.id==='qnew'){qCapture();Q.n=0;Q.sum=0;drawQuick()}
@@ -729,9 +733,9 @@ function xsheet(head,rows,widths,total){
 }
 function buildXlsx(){
   const tx=list('tx').sort((a,b)=>a.date.localeCompare(b.date)||a.ts-b.ts),eu=n=>({n:Math.round(n*100)/100,s:3});
-  const prod=tx.map(t=>{const sh=shares(t),q=t.qty||1;return[{n:xdate(t.date),s:2},t.date.slice(0,7),t.note||'',{n:q,s:0},t.cat||'',t.kind?KL[t.kind]:'',eu(t.amt),eu(t.amt/q),who(t),eu(t.amt*(sh.P||0)),eu(t.amt*(sh.T||0)),eu(t.amt*(sh.E||0)),eu(t.amt*(sh.none||0)),forPlain(t)||'gemeinsam']});
+  const prod=tx.map(t=>{const sh=shares(t),q=t.qty||1;return[{n:xdate(t.date),s:2},t.date.slice(0,7),t.note||'',{n:q,s:0},t.cat||'',t.kind?KL[t.kind]:'',eu(t.amt),eu(t.amt/q),t.kg?eu(t.kg):'',t.kg?eu(t.amt/t.kg):'',who(t),eu(t.amt*(sh.P||0)),eu(t.amt*(sh.T||0)),eu(t.amt*(sh.E||0)),eu(t.amt*(sh.none||0)),forPlain(t)||'gemeinsam']});
   const sum=i=>eu(sumBy(prod,r=>r[i].n));
-  const s1=xsheet(['Datum','Monat','Produkt','Menge','Kategorie','Lebensmittel-Art','Preis gesamt','Preis pro Stück','Bezahlt von','Anteil Patrick','Anteil Tanja','Anteil Elina','Anteil gemeinsam','Für wen'],prod,[12,9,28,8,24,18,13,14,13,14,13,13,16,22],['Summe','','','','','',sum(6),'','',sum(9),sum(10),sum(11),sum(12),'']);
+  const s1=xsheet(['Datum','Monat','Produkt','Menge','Kategorie','Lebensmittel-Art','Preis gesamt','Preis pro Stück','Gewicht (kg)','Preis pro kg','Bezahlt von','Anteil Patrick','Anteil Tanja','Anteil Elina','Anteil gemeinsam','Für wen'],prod,[12,9,28,8,24,18,13,14,12,12,13,14,13,13,16,22],['Summe','','','','','',sum(6),'','','','',sum(11),sum(12),sum(13),sum(14),'']);
   const months=[...new Set(tx.map(t=>t.date.slice(0,7)))].sort(),cats=NAMES.filter(n=>tx.some(t=>t.cat===n));
   const other=[...new Set(tx.map(t=>t.cat).filter(c=>c&&!NAMES.includes(c)))];const allc=[...cats,...other];
   const m2=months.map(m=>{const l=tx.filter(t=>t.date.slice(0,7)===m),pp=k=>sumBy(l.filter(t=>t.pay===k),t=>t.amt);return[m,eu(sumBy(l,t=>t.amt)),eu(pp('P')),eu(pp('T')),...allc.map(c=>eu(sumBy(l.filter(t=>t.cat===c),t=>t.amt)))]});
