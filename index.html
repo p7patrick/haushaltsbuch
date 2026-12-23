@@ -587,7 +587,7 @@ let bid=null,bpay='P',bfor={};
 function openBuy(id){
   const i=RECS.get(id);if(!i||i.del)return;bid=id;bpay=ME||'P';bfor=i.for?{...i.for}:{};
   const lp=lastPrices(i.name),avg=lp.length?sumBy(lp,x=>x.p)/lp.length:0;
-  $('#sheet').innerHTML=`<div class="row" style="justify-content:flex-start;gap:12px">${i.img?`<img class="thumb" src="${i.img}" alt="">`:`<div class="thumb ph">🛒</div>`}<div><b style="font-size:18px">${i.qty>1?i.qty+'× ':''}${esc(i.name)}</b><br><small class="mut">${esc(i.cat)}${i.kind?' · '+KL[i.kind]:''}</small></div></div>
+  $('#sheet').innerHTML=`<div class="row" style="justify-content:flex-start;gap:12px">${i.img?`<img class="thumb" src="${i.img}" alt="">`:`<div class="thumb ph">🛒</div>`}<div style="flex:1;min-width:0"><b style="font-size:18px">${i.qty>1?i.qty+'× ':''}${esc(i.name)}</b><br><small class="mut">${esc(i.cat)}${i.kind?' · '+KL[i.kind]:''}</small></div><button class="chip" id="editshop" aria-label="Artikel ändern">✎ Ändern</button></div>
   ${lp.length?`<p class="mut" style="margin:10px 0 0;font-size:14px">Zuletzt ${eur(lp[0].p)} (${dfmt(lp[0].d)})${lp.length>1?` · Ø ${eur(avg)} aus ${lp.length} Einkäufen`:''}</p>`:''}
   <input class="amount" id="bp" inputmode="decimal" placeholder="${i.qty>1?'Preis gesamt in €':'Preis in €'}" aria-label="Preis">
   <div id="bfor">${forHtml(bfor)}</div>
@@ -598,9 +598,29 @@ function openBuy(id){
     if(t.dataset.fw){const [k,d]=t.dataset.fw.split('|');bumpFor(bfor,k,+d);$('#bfor').innerHTML=forHtml(bfor)}
     else if(t.dataset.bp){bpay=t.dataset.bp;$('#bpay').innerHTML=payChips('data-bp',bpay,false)}
     else if(t.id==='cancel')hideSheet();
+    else if(t.id==='editshop')openShopEdit(bid)
     else if(t.id==='buyok'){const p=num($('#bp').value);if(!(p>0)){$('#bp').focus();return}
       const it=RECS.get(bid),tx=put({id:uid(),k:'tx',amt:p,cat:it.cat,kind:it.kind,pay:bpay,date:todayS(),note:it.name,shopId:it.id,qty:it.qty>1?it.qty:undefined,img:it.img||undefined,for:Object.keys(bfor).length?{...bfor}:undefined});
       it.done=1;it.txId=tx.id;touch(it);hideSheet();render()}};
+}
+function openShopEdit(id){
+  const i=RECS.get(id);if(!i||i.del)return;
+  const e={name:i.name,cat:VAR.includes(i.cat)?i.cat:VAR[0],qty:i.qty||1,ls:lsOf(i)};
+  const draw=()=>{const L=shopLists();$('#sheet').innerHTML=`<b style="font-size:18px">Artikel ändern</b>
+  <label class="l" style="display:block;margin-top:10px">Name</label><input class="f" id="sename" value="${esc(e.name)}" maxlength="60" autocomplete="off">
+  <div class="row" style="gap:8px;margin:10px 0 4px"><span class="mut">Wie viele?</span><span style="flex:1"></span><button class="chip" data-sq="-1" aria-label="Eine weniger">−</button><b style="min-width:26px;text-align:center;font-size:18px">${e.qty}</b><button class="chip" data-sq="1" aria-label="Eine mehr">+</button></div>
+  <label class="l">Kategorie</label><div class="chips">${VAR.map(c=>`<button class="chip ${e.cat===c?'on':''}" data-sc="${esc(c)}">${esc(c)}</button>`).join('')}</div>
+  ${L.length>1?`<label class="l">Liste</label><div class="hscroll">${L.map(x=>`<button class="chip ${e.ls===x.id?'on':''}" data-sl="${esc(x.id)}">${esc(x.name)}</button>`).join('')}</div>`:''}
+  <button class="btn" id="seok" style="margin-top:12px">Speichern</button><button class="btn ghost" id="cancel">Abbrechen</button>`};
+  const keep=()=>{const n=$('#sename');if(n)e.name=n.value};
+  draw();showSheet();
+  sheetClick=ev=>{const t=ev.target.closest('button');if(!t)return;keep();
+    if(t.dataset.sq){e.qty=Math.max(1,Math.min(99,e.qty+(+t.dataset.sq)));draw()}
+    else if(t.dataset.sc){e.cat=t.dataset.sc;draw()}
+    else if(t.dataset.sl){e.ls=t.dataset.sl;draw()}
+    else if(t.id==='cancel')hideSheet();
+    else if(t.id==='seok'){const n=e.name.trim();if(!n){$('#sename').focus();return}
+      const kindOk=e.cat===i.cat;Object.assign(i,{name:n,cat:e.cat,qty:e.qty>1?e.qty:undefined,ls:e.ls!=='main'?e.ls:undefined,kind:kindOk?i.kind:undefined});touch(i);hideSheet();render();toast('Gespeichert.')}};
 }
 let QAC=null,QACman=false;
 const qacHtml=()=>VAR.map(c=>`<button class="chip ${QAC===c?'on':''}" data-qac="${esc(c)}">${esc(c)}</button>`).join('');
