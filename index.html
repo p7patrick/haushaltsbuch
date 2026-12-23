@@ -95,6 +95,8 @@ label.l{font-size:13px;color:var(--mute);font-weight:600}
 .t3 .tile b{margin:0;padding:10px 6px 2px;font-size:14px;line-height:1.2;word-break:break-word}
 .t3 .tile small{padding:0 6px 8px;font-size:11px}
 .t3 .tx{top:8px;right:3px}
+.t3 .tx.pr{right:auto;left:3px;font-weight:800;font-size:15px}
+.t3.got .tile{opacity:.78;border-top-style:dashed}
 .t3.sug .tile{border-top-width:3px;min-height:60px;opacity:.95}
 .t3.sug .tile b{padding:8px 6px;font-size:13px}
 .addbar{display:flex;gap:8px;align-items:center;margin:4px 0 12px;position:sticky;top:0;z-index:5;background:var(--bg,#f0f4f4);padding:6px 0}
@@ -534,14 +536,15 @@ function openList(id){
 function shop(){
   const LS=shopLists();if(!LS.some(x=>x.id===LSEL))LSEL='main';const curL=LS.find(x=>x.id===LSEL);
   const all=list('shop'),mine=all.filter(i=>lsOf(i)===LSEL);
-  const open=mine.filter(i=>!isDone(i)),done=mine.filter(isDone).sort((a,b)=>RECS.get(b.txId).date.localeCompare(RECS.get(a.txId).date));
+  const open=mine.filter(i=>!isDone(i)&&!i.got),got=mine.filter(i=>!isDone(i)&&i.got),done=mine.filter(isDone).sort((a,b)=>RECS.get(b.txId).date.localeCompare(RECS.get(a.txId).date));
   const sub=i=>esc(i.cat)+(i.kind?' · '+KL[i.kind]:'')+esc(forText(i));
-  const lsug=(()=>{const op=new Set(open.map(i=>i.name.trim().toLowerCase())),seen=new Map();all.slice().sort((x,y)=>y.ts-x.ts).forEach(i=>{const k=i.name.trim().toLowerCase();if(!op.has(k)&&!seen.has(k))seen.set(k,i)});return [...seen.values()].slice(0,12)})();
+  const lsug=(()=>{const op=new Set(open.concat(got).map(i=>i.name.trim().toLowerCase())),seen=new Map();all.slice().sort((x,y)=>y.ts-x.ts).forEach(i=>{const k=i.name.trim().toLowerCase();if(!op.has(k)&&!seen.has(k))seen.set(k,i)});return [...seen.values()].slice(0,12)})();
   const tcol=c=>`style="--c:${col(c)}"`;
-  let h=`<h2 style="margin-top:14px">Einkaufslisten</h2><div class="hscroll" id="lsbar">${LS.map(x=>{const n=all.filter(i=>lsOf(i)===x.id&&!isDone(i)).length;return `<button class="chip ${x.id===LSEL?'on':''}" data-ls="${esc(x.id)}">${esc(x.name)}${n?' · '+n:''}</button>`}).join('')}<button class="chip" id="newlist">＋ Liste</button></div>
+  let h=`<h2 style="margin-top:14px">Einkaufslisten</h2><div class="hscroll" id="lsbar">${LS.map(x=>{const n=all.filter(i=>lsOf(i)===x.id&&!isDone(i)&&!i.got).length;return `<button class="chip ${x.id===LSEL?'on':''}" data-ls="${esc(x.id)}">${esc(x.name)}${n?' · '+n:''}</button>`}).join('')}<button class="chip" id="newlist">＋ Liste</button></div>
   <div class="row" style="margin:2px 0 0"><h2 style="margin:8px 0">${esc(curL.name)}</h2><button class="chip" id="editlist" aria-label="Liste bearbeiten">✎ Bearbeiten</button></div>
   <div class="addbar"><input class="f" id="quickadd" placeholder="Ich brauche …" autocomplete="off" enterkeyhint="done" aria-label="Artikel hinzufügen"><button class="more" id="newitem" aria-label="Mit Foto und Details hinzufügen">📷</button><button class="go" id="quickgo" aria-label="Zur Liste hinzufügen">+</button></div>`;
-  h+=open.length?`<div class="grid3">${open.map(i=>{const lp=lastPrices(i.name)[0];return `<div class="t3"><button class="tile" data-buy="${i.id}" ${tcol(i.cat)}>${i.img?`<img src="${i.img}" alt="">`:''}<b>${i.qty>1?i.qty+'× ':''}${esc(i.name)}</b>${(lp||i.for)?`<small>${lp?'zuletzt '+eur(lp.p):''}${i.for?(lp?' · ':'')+esc(forPlain(i)):''}</small>`:''}</button><button class="tx" data-delshop="${i.id}" aria-label="Artikel entfernen">✕</button></div>`}).join('')}</div>`:`<div class="card empty">Die Liste ist leer. Schreibt oben, was ihr braucht, und tippt es beim Einkaufen an.</div>`;
+  h+=open.length?`<div class="grid3">${open.map(i=>{const lp=lastPrices(i.name)[0];return `<div class="t3"><button class="tile" data-got="${i.id}" ${tcol(i.cat)}>${i.img?`<img src="${i.img}" alt="">`:''}<b>${i.qty>1?i.qty+'× ':''}${esc(i.name)}</b>${(lp||i.for)?`<small>${lp?'zuletzt '+eur(lp.p):''}${i.for?(lp?' · ':'')+esc(forPlain(i)):''}</small>`:''}</button><button class="tx" data-delshop="${i.id}" aria-label="Artikel entfernen">✕</button><button class="tx pr" data-buy="${i.id}" aria-label="Preis gleich eingeben">€</button></div>`}).join('')}</div><p class="mut small" style="margin:6px 0 0">Antippen = gekauft. Preis tragt ihr später ein oder gleich mit „€“.</p>`:`<div class="card empty">Die Liste ist leer. Schreibt oben, was ihr braucht, und tippt es beim Einkaufen an.</div>`;
+  if(got.length)h+=`<h2>Gekauft · Preis noch offen</h2><div class="grid3">${got.map(i=>`<div class="t3 got"><button class="tile" data-buy="${i.id}" ${tcol(i.cat)}>${i.img?`<img src="${i.img}" alt="">`:''}<b>✓ ${i.qty>1?i.qty+'× ':''}${esc(i.name)}</b><small>Preis eintragen</small></button></div>`).join('')}</div><p class="mut small" style="margin:6px 0 0">Antippen, Preis eintragen, fertig. Erst dann zählt es bei den Ausgaben.</p>`;
   if(lsug.length)h+=`<h2>Zuletzt verwendet</h2><div class="grid3">${lsug.map(i=>`<div class="t3 sug"><button class="tile" data-sug="${esc(i.id)}" ${tcol(i.cat)} aria-label="${esc(i.name)} zur Liste hinzufügen"><b>${esc(i.name)}</b></button></div>`).join('')}</div><p class="mut small" style="margin:6px 0 0">Antippen setzt den Artikel auf die Liste „${esc(curL.name)}“.</p>`;
   h+=`<button class="btn" id="newprod" style="margin-top:18px">+ Produkt direkt erfassen</button>`;
   h+=`<h2>Einkaufsverlauf</h2>`;
@@ -608,7 +611,7 @@ function openBuy(id){
   <div id="bfld">${bFields()}</div>
   <div id="bfor">${forHtml(bfor)}</div>
   <label class="l">Bezahlt von</label><div id="bpay">${payChips('data-bp',bpay,false)}</div>
-  <button class="btn" id="buyok">Gekauft</button><button class="btn ghost" id="cancel">Abbrechen</button>`;
+  <button class="btn" id="buyok">Gekauft</button>${i.got?'<button class="btn ghost" id="unget">Zurück auf die Liste</button>':''}<button class="btn ghost" id="cancel">Abbrechen</button>`;
   showSheet();setTimeout(()=>$('#bp')&&$('#bp').focus(),50);
   sheetClick=e=>{const t=e.target.closest('button');if(!t)return;
     if(t.dataset.fw){const [k,d]=t.dataset.fw.split('|');bumpFor(bfor,k,+d);$('#bfor').innerHTML=forHtml(bfor)}
@@ -619,7 +622,8 @@ function openBuy(id){
     else if(t.id==='editshop')openShopEdit(bid)
     else if(t.id==='buyok'||t.id==='buyok2'){const p=num($('#bp').value);if(!(p>0)){$('#bp').focus();return}
       const it=RECS.get(bid),tx=put({id:uid(),k:'tx',amt:p,cat:it.cat,kind:it.kind,pay:bpay,date:todayS(),note:it.name,shopId:it.id,qty:bmode==='st'&&bqty>1?bqty:undefined,kg:bmode==='kg'&&num(bkg)>0?num(bkg):undefined,img:it.img||undefined,for:Object.keys(bfor).length?{...bfor}:undefined});
-      it.done=1;it.txId=tx.id;touch(it);hideSheet();render()}};
+      it.done=1;it.got=undefined;it.txId=tx.id;touch(it);hideSheet();render()}
+    else if(t.id==='unget'){const it=RECS.get(bid);it.got=undefined;touch(it);hideSheet();render()}};
 }
 function openShopEdit(id){
   const i=RECS.get(id);if(!i||i.del)return;
@@ -646,7 +650,7 @@ const prevShop=n=>{const k=(n||'').trim().toLowerCase();return k?list('shop').fi
 function quickAdd(name,cat){
   const n=(name||'').trim();if(!n){const x=$('#quickadd');x&&x.focus();return}
   const k=n.toLowerCase();
-  if(list('shop').some(i=>!isDone(i)&&lsOf(i)===LSEL&&i.name.trim().toLowerCase()===k)){toast('„'+n+'“ steht schon auf der Liste.');return}
+  if(list('shop').some(i=>!isDone(i)&&!i.got&&lsOf(i)===LSEL&&i.name.trim().toLowerCase()===k)){toast('„'+n+'“ steht schon auf der Liste.');return}
   if(cat&&VAR.includes(cat)){addShop(n,cat);return}
   const prev=prevShop(n),sug=prev&&VAR.includes(prev.cat)?prev.cat:null;let qn=1;
   $('#sheet').innerHTML=`<b style="font-size:18px">„${esc(n)}“ auf die Liste</b>
@@ -957,7 +961,7 @@ function render(){
   fab.style.display=(view==='more'||view==='shop')?'none':'block';
 }
 document.addEventListener('click',e=>{
-  const t=e.target.closest('button,[data-edit],[data-dc],[data-who],[data-top]');if(!t||t.closest('#sheet'))return;
+  const t=e.target.closest('button,[data-edit],[data-dc],[data-who],[data-top],[data-got]');if(!t||t.closest('#sheet'))return;
   const d=t.dataset;
   if(d.me){ME=d.me;kvSet('me',ME);nextGate()}
   else if(t.id==='dologin')doLogin();
@@ -989,6 +993,7 @@ document.addEventListener('click',e=>{
   else if(d.ls){LSEL=d.ls;kvSet('lsel',LSEL);render()}
   else if(t.id==='newlist'){openList(null)}
   else if(t.id==='editlist'){openList(LSEL)}
+  else if(d.got){const it=RECS.get(d.got);if(it){it.got=1;touch(it);render();toast('„'+it.name+'“ abgehakt. Den Preis tragt ihr später ein.')}}
   else if(d.buy)openBuy(d.buy);
   else if(d.delshop){ask('Artikel von der Liste entfernen?','Entfernen').then(y=>{if(y){remove(d.delshop);render()}})}
   else if(d.undo)undoBuy(d.undo);
