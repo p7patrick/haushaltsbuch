@@ -533,7 +533,8 @@ function shop(){
   const tcol=c=>`style="--c:${col(c)}"`;
   let h=`<h2 style="margin-top:14px">Einkaufslisten</h2><div class="hscroll" id="lsbar">${LS.map(x=>{const n=all.filter(i=>lsOf(i)===x.id&&!isDone(i)).length;return `<button class="chip ${x.id===LSEL?'on':''}" data-ls="${esc(x.id)}">${esc(x.name)}${n?' · '+n:''}</button>`}).join('')}<button class="chip" id="newlist">＋ Liste</button></div>
   <div class="row" style="margin:2px 0 0"><h2 style="margin:8px 0">${esc(curL.name)}</h2><button class="chip" id="editlist" aria-label="Liste bearbeiten">✎ Bearbeiten</button></div>
-  <div class="addbar"><input class="f" id="quickadd" placeholder="Ich brauche …" autocomplete="off" enterkeyhint="done" aria-label="Artikel hinzufügen"><button class="more" id="newitem" aria-label="Mit Foto und Details hinzufügen">📷</button><button class="go" id="quickgo" aria-label="Zur Liste hinzufügen">+</button></div>`;
+  <div class="addbar"><input class="f" id="quickadd" placeholder="Ich brauche …" autocomplete="off" enterkeyhint="done" aria-label="Artikel hinzufügen"><button class="more" id="newitem" aria-label="Mit Foto und Details hinzufügen">📷</button><button class="go" id="quickgo" aria-label="Zur Liste hinzufügen">+</button></div>
+  <div class="hscroll" id="qacs" aria-label="Kategorie für den neuen Artikel" style="margin-top:-6px">${qacHtml()}</div>`;
   h+=open.length?`<div class="grid3">${open.map(i=>{const lp=lastPrices(i.name)[0];return `<div class="t3"><button class="tile" data-buy="${i.id}" ${tcol(i.cat)}>${i.img?`<img src="${i.img}" alt="">`:''}<b>${esc(i.name)}</b>${(lp||i.for)?`<small>${lp?'zuletzt '+eur(lp.p):''}${i.for?(lp?' · ':'')+esc(forPlain(i)):''}</small>`:''}</button><button class="tx" data-delshop="${i.id}" aria-label="Artikel entfernen">✕</button></div>`}).join('')}</div>`:`<div class="card empty">Die Liste ist leer. Schreibt oben, was ihr braucht, und tippt es beim Einkaufen an.</div>`;
   if(lsug.length)h+=`<h2>Zuletzt verwendet</h2><div class="grid3">${lsug.map(i=>`<div class="t3 sug"><button class="tile" data-sug="${esc(i.id)}" ${tcol(i.cat)} aria-label="${esc(i.name)} zur Liste hinzufügen"><b>${esc(i.name)}</b></button></div>`).join('')}</div><p class="mut small" style="margin:6px 0 0">Antippen setzt den Artikel auf die Liste „${esc(curL.name)}“.</p>`;
   h+=`<button class="btn" id="newprod" style="margin-top:18px">+ Produkt direkt erfassen</button>`;
@@ -602,12 +603,16 @@ function openBuy(id){
       const it=RECS.get(bid),tx=put({id:uid(),k:'tx',amt:p,cat:it.cat,kind:it.kind,pay:bpay,date:todayS(),note:it.name,shopId:it.id,img:it.img||undefined,for:Object.keys(bfor).length?{...bfor}:undefined});
       it.done=1;it.txId=tx.id;touch(it);hideSheet();render()}};
 }
+let QAC=null,QACman=false;
+const qacHtml=()=>VAR.map(c=>`<button class="chip ${QAC===c?'on':''}" data-qac="${esc(c)}">${esc(c)}</button>`).join('');
+const prevShop=n=>{const k=(n||'').trim().toLowerCase();return k?list('shop').filter(i=>i.name.trim().toLowerCase()===k).sort((a,b)=>b.ts-a.ts)[0]:null};
+document.addEventListener('input',e=>{if(e.target.id!=='quickadd')return;if(!QACman){const p=prevShop(e.target.value);QAC=p&&VAR.includes(p.cat)?p.cat:null;const b=$('#qacs');if(b)b.innerHTML=qacHtml()}});
 function quickAdd(name){
   const n=(name||'').trim();if(!n){const x=$('#quickadd');x&&x.focus();return}
   const k=n.toLowerCase(),prev=list('shop').filter(i=>i.name.trim().toLowerCase()===k).sort((a,b)=>b.ts-a.ts)[0];
   if(list('shop').some(i=>!isDone(i)&&lsOf(i)===LSEL&&i.name.trim().toLowerCase()===k)){toast('„'+n+'“ steht schon auf der Liste.');return}
-  put({id:uid(),k:'shop',ls:LSEL!=='main'?LSEL:undefined,name:prev?prev.name:n,cat:prev&&VAR.includes(prev.cat)?prev.cat:'Lebensmittel',kind:prev?prev.kind:undefined,img:prev?prev.img:undefined,for:prev?prev.for:undefined,by:ME});
-  render();const x=$('#quickadd');if(x)x.focus();
+  put({id:uid(),k:'shop',ls:LSEL!=='main'?LSEL:undefined,name:prev?prev.name:n,cat:QAC&&VAR.includes(QAC)?QAC:(prev&&VAR.includes(prev.cat)?prev.cat:'Lebensmittel'),kind:(prev&&(!QAC||QAC===prev.cat))?prev.kind:undefined,img:prev?prev.img:undefined,for:prev?prev.for:undefined,by:ME});
+  QAC=null;QACman=false;render();const x=$('#quickadd');if(x)x.focus();
 }
 document.addEventListener('keydown',e=>{if(e.target.id==='quickadd'&&e.key==='Enter'){e.preventDefault();quickAdd(e.target.value)}});
 function undoBuy(id){const i=RECS.get(id);if(!i)return;if(i.txId)remove(i.txId);i.done=0;delete i.txId;touch(i);render()}
@@ -928,7 +933,8 @@ document.addEventListener('click',e=>{
   else if(t.id==='fclear'){F={q:'',cats:[],kinds:[],pays:[],who:[],names:[],per:'all',pv:''};render()}
   else if(d.per){F.per=d.per;const td=todayS();F.pv=F.per==='month'?td.slice(0,7):F.per==='year'?td.slice(0,4):'';render()}
   else if(d.pn){F.pv=F.per==='month'?shift(F.pv,+d.pn):String(+F.pv+ +d.pn);render()}
-  else if(t.id==='newitem'){const q=$('#quickadd');openItem();if(q&&q.value.trim()){g.name=q.value.trim();drawItem()}}
+  else if(t.id==='newitem'){const q=$('#quickadd');openItem();if(q&&q.value.trim()){g.name=q.value.trim();if(QAC)g.cat=QAC;drawItem()}}
+  else if(d.qac){QACman=true;QAC=QAC===d.qac&&false?null:d.qac;const b=$('#qacs');if(b)b.innerHTML=qacHtml();const x=$('#quickadd');if(x)x.focus()}
   else if(t.id==='quickgo'){quickAdd($('#quickadd').value)}
   else if(d.sug){const o=RECS.get(d.sug);if(o)quickAdd(o.name)}
   else if(d.ls){LSEL=d.ls;kvSet('lsel',LSEL);render()}
