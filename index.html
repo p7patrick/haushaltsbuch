@@ -433,11 +433,18 @@ function dayDetail(){
   if(!items.length)return h+`<div class="card empty">Nichts an diesem Tag.</div>`;
   return h+`<div class="card">${items.map(r=>rowHtml(r)).join('')}</div>`;
 }
+function paySum(items){const o={P:0,T:0,x:0};items.forEach(r=>{o[r.pay==='P'||r.pay==='T'?r.pay:'x']+=r.amt});return {...o,all:o.P+o.T+o.x}}
+function sumRow(label,items){const o=paySum(items);
+  const part=k=>o[k]>0.004?`<span class="chip" style="min-height:0;padding:4px 10px;cursor:default">${k==='x'?'Ohne Zahler':PEOPLE[k]+(ME===k?' (du)':'')} <b>${eur(o[k])}</b></span>`:'';
+  return `<div style="padding:8px 0"><div class="row" style="align-items:baseline"><span class="mut">${label}</span><b style="font-size:20px">${eur(o.all)}</b></div>${o.all>0?`<div class="chips" style="margin-top:6px">${['P','T','x'].map(part).join('')}</div>`:''}</div>`}
+function calSums(){
+  const all=list('tx'),day=selDay||todayS(),dd=+day.slice(8),dl=(day===todayS()?'Heute':dd+'. '+MN[+day.slice(5,7)-1]);
+  return `<div class="card" style="margin-bottom:12px">${sumRow(dl+' ausgegeben',all.filter(r=>r.date===day))}<div style="border-top:1px solid var(--line)"></div>${sumRow(MN[+ym.slice(5,7)-1]+' gesamt',all.filter(r=>r.date.slice(0,7)===ym))}</div>`}
 function calMain(){
   const [y,m]=ym.split('-').map(Number),nd=new Date(y,m,0).getDate(),off=(new Date(y,m-1,1).getDay()+6)%7,tdy=todayS(),mk={};
   const put=(d,k)=>{(mk[d]=mk[d]||{})[k]=1};
   const dcl=daily(ym),dmx=Math.max(...dcl,0);
-  let h=`<div class="cal">${['Mo','Di','Mi','Do','Fr','Sa','So'].map(d=>`<span class="wd">${d}</span>`).join('')}${'<span></span>'.repeat(off)}`;
+  let h=calSums()+`<div class="cal">${['Mo','Di','Mi','Do','Fr','Sa','So'].map(d=>`<span class="wd">${d}</span>`).join('')}${'<span></span>'.repeat(off)}`;
   for(let d=1;d<=nd;d++){const dt=ym+'-'+pad(d),k=mk[d]||{};
     const pc=dmx>0?Math.round(dcl[d-1]/dmx*70):0,hs=selDay===dt||!pc?'':` style="background:color-mix(in srgb,var(--pri) ${pc}%,var(--card));${pc>=42?'color:var(--onpri)':''}"`;
     h+=`<button class="day ${selDay===dt?'on':''} ${tdy===dt?'td':''}" data-day="${dt}"${hs} aria-label="${d}. ${MN[m-1]}${dcl[d-1]>0?', '+eur(dcl[d-1])+' ausgegeben':''}">${d}<span class="dots">${k.in?'<i style="background:var(--pos)"></i>':''}${k.due?'<i style="background:var(--warn)"></i>':''}</span></button>`}
@@ -597,6 +604,7 @@ function openBuy(id){
   $('#sheet').innerHTML=`<div class="row" style="justify-content:flex-start;gap:12px">${i.img?`<img class="thumb" src="${i.img}" alt="">`:`<div class="thumb ph">🛒</div>`}<div style="flex:1;min-width:0"><b style="font-size:18px">${i.qty>1?i.qty+'× ':''}${esc(i.name)}</b><br><small class="mut">${esc(i.cat)}${i.kind?' · '+KL[i.kind]:''}</small></div><button class="chip" id="editshop" aria-label="Artikel ändern">✎ Ändern</button></div>
   ${lp.length?`<p class="mut" style="margin:10px 0 0;font-size:14px">Zuletzt ${eur(lp[0].p)} (${dfmt(lp[0].d)})${lp.length>1?` · Ø ${eur(avg)} aus ${lp.length} Einkäufen`:''}</p>`:''}
   <input class="amount" id="bp" inputmode="decimal" placeholder="Gesamtpreis in €" aria-label="Gesamtpreis">
+  <button class="btn" id="buyok2" style="min-height:44px;padding:10px;font-size:15px;margin:8px 0 0">Gekauft</button>
   <div id="bfld">${bFields()}</div>
   <div id="bfor">${forHtml(bfor)}</div>
   <label class="l">Bezahlt von</label><div id="bpay">${payChips('data-bp',bpay,false)}</div>
@@ -609,7 +617,7 @@ function openBuy(id){
     else if(t.dataset.bm){bmode=t.dataset.bm;$('#bfld').innerHTML=bFields()}
     else if(t.dataset.bq){bqty=Math.max(1,Math.min(99,bqty+(+t.dataset.bq)));$('#bqv').textContent=bqty;$('#btot').textContent=bTot()}
     else if(t.id==='editshop')openShopEdit(bid)
-    else if(t.id==='buyok'){const p=num($('#bp').value);if(!(p>0)){$('#bp').focus();return}
+    else if(t.id==='buyok'||t.id==='buyok2'){const p=num($('#bp').value);if(!(p>0)){$('#bp').focus();return}
       const it=RECS.get(bid),tx=put({id:uid(),k:'tx',amt:p,cat:it.cat,kind:it.kind,pay:bpay,date:todayS(),note:it.name,shopId:it.id,qty:bmode==='st'&&bqty>1?bqty:undefined,kg:bmode==='kg'&&num(bkg)>0?num(bkg):undefined,img:it.img||undefined,for:Object.keys(bfor).length?{...bfor}:undefined});
       it.done=1;it.txId=tx.id;touch(it);hideSheet();render()}};
 }
