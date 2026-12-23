@@ -534,7 +534,7 @@ function shop(){
   let h=`<h2 style="margin-top:14px">Einkaufslisten</h2><div class="hscroll" id="lsbar">${LS.map(x=>{const n=all.filter(i=>lsOf(i)===x.id&&!isDone(i)).length;return `<button class="chip ${x.id===LSEL?'on':''}" data-ls="${esc(x.id)}">${esc(x.name)}${n?' · '+n:''}</button>`}).join('')}<button class="chip" id="newlist">＋ Liste</button></div>
   <div class="row" style="margin:2px 0 0"><h2 style="margin:8px 0">${esc(curL.name)}</h2><button class="chip" id="editlist" aria-label="Liste bearbeiten">✎ Bearbeiten</button></div>
   <div class="addbar"><input class="f" id="quickadd" placeholder="Ich brauche …" autocomplete="off" enterkeyhint="done" aria-label="Artikel hinzufügen"><button class="more" id="newitem" aria-label="Mit Foto und Details hinzufügen">📷</button><button class="go" id="quickgo" aria-label="Zur Liste hinzufügen">+</button></div>`;
-  h+=open.length?`<div class="grid3">${open.map(i=>{const lp=lastPrices(i.name)[0];return `<div class="t3"><button class="tile" data-buy="${i.id}" ${tcol(i.cat)}>${i.img?`<img src="${i.img}" alt="">`:''}<b>${esc(i.name)}</b>${(lp||i.for)?`<small>${lp?'zuletzt '+eur(lp.p):''}${i.for?(lp?' · ':'')+esc(forPlain(i)):''}</small>`:''}</button><button class="tx" data-delshop="${i.id}" aria-label="Artikel entfernen">✕</button></div>`}).join('')}</div>`:`<div class="card empty">Die Liste ist leer. Schreibt oben, was ihr braucht, und tippt es beim Einkaufen an.</div>`;
+  h+=open.length?`<div class="grid3">${open.map(i=>{const lp=lastPrices(i.name)[0];return `<div class="t3"><button class="tile" data-buy="${i.id}" ${tcol(i.cat)}>${i.img?`<img src="${i.img}" alt="">`:''}<b>${i.qty>1?i.qty+'× ':''}${esc(i.name)}</b>${(lp||i.for)?`<small>${lp?'zuletzt '+eur(lp.p):''}${i.for?(lp?' · ':'')+esc(forPlain(i)):''}</small>`:''}</button><button class="tx" data-delshop="${i.id}" aria-label="Artikel entfernen">✕</button></div>`}).join('')}</div>`:`<div class="card empty">Die Liste ist leer. Schreibt oben, was ihr braucht, und tippt es beim Einkaufen an.</div>`;
   if(lsug.length)h+=`<h2>Zuletzt verwendet</h2><div class="grid3">${lsug.map(i=>`<div class="t3 sug"><button class="tile" data-sug="${esc(i.id)}" ${tcol(i.cat)} aria-label="${esc(i.name)} zur Liste hinzufügen"><b>${esc(i.name)}</b></button></div>`).join('')}</div><p class="mut small" style="margin:6px 0 0">Antippen setzt den Artikel auf die Liste „${esc(curL.name)}“.</p>`;
   h+=`<button class="btn" id="newprod" style="margin-top:18px">+ Produkt direkt erfassen</button>`;
   h+=`<h2>Einkaufsverlauf</h2>`;
@@ -587,9 +587,9 @@ let bid=null,bpay='P',bfor={};
 function openBuy(id){
   const i=RECS.get(id);if(!i||i.del)return;bid=id;bpay=ME||'P';bfor=i.for?{...i.for}:{};
   const lp=lastPrices(i.name),avg=lp.length?sumBy(lp,x=>x.p)/lp.length:0;
-  $('#sheet').innerHTML=`<div class="row" style="justify-content:flex-start;gap:12px">${i.img?`<img class="thumb" src="${i.img}" alt="">`:`<div class="thumb ph">🛒</div>`}<div><b style="font-size:18px">${esc(i.name)}</b><br><small class="mut">${esc(i.cat)}${i.kind?' · '+KL[i.kind]:''}</small></div></div>
+  $('#sheet').innerHTML=`<div class="row" style="justify-content:flex-start;gap:12px">${i.img?`<img class="thumb" src="${i.img}" alt="">`:`<div class="thumb ph">🛒</div>`}<div><b style="font-size:18px">${i.qty>1?i.qty+'× ':''}${esc(i.name)}</b><br><small class="mut">${esc(i.cat)}${i.kind?' · '+KL[i.kind]:''}</small></div></div>
   ${lp.length?`<p class="mut" style="margin:10px 0 0;font-size:14px">Zuletzt ${eur(lp[0].p)} (${dfmt(lp[0].d)})${lp.length>1?` · Ø ${eur(avg)} aus ${lp.length} Einkäufen`:''}</p>`:''}
-  <input class="amount" id="bp" inputmode="decimal" placeholder="Preis in €" aria-label="Preis">
+  <input class="amount" id="bp" inputmode="decimal" placeholder="${i.qty>1?'Preis gesamt in €':'Preis in €'}" aria-label="Preis">
   <div id="bfor">${forHtml(bfor)}</div>
   <label class="l">Bezahlt von</label><div id="bpay">${payChips('data-bp',bpay,false)}</div>
   <button class="btn" id="buyok">Gekauft</button><button class="btn ghost" id="cancel">Abbrechen</button>`;
@@ -599,7 +599,7 @@ function openBuy(id){
     else if(t.dataset.bp){bpay=t.dataset.bp;$('#bpay').innerHTML=payChips('data-bp',bpay,false)}
     else if(t.id==='cancel')hideSheet();
     else if(t.id==='buyok'){const p=num($('#bp').value);if(!(p>0)){$('#bp').focus();return}
-      const it=RECS.get(bid),tx=put({id:uid(),k:'tx',amt:p,cat:it.cat,kind:it.kind,pay:bpay,date:todayS(),note:it.name,shopId:it.id,img:it.img||undefined,for:Object.keys(bfor).length?{...bfor}:undefined});
+      const it=RECS.get(bid),tx=put({id:uid(),k:'tx',amt:p,cat:it.cat,kind:it.kind,pay:bpay,date:todayS(),note:it.name,shopId:it.id,qty:it.qty>1?it.qty:undefined,img:it.img||undefined,for:Object.keys(bfor).length?{...bfor}:undefined});
       it.done=1;it.txId=tx.id;touch(it);hideSheet();render()}};
 }
 let QAC=null,QACman=false;
@@ -610,17 +610,20 @@ function quickAdd(name,cat){
   const k=n.toLowerCase();
   if(list('shop').some(i=>!isDone(i)&&lsOf(i)===LSEL&&i.name.trim().toLowerCase()===k)){toast('„'+n+'“ steht schon auf der Liste.');return}
   if(cat&&VAR.includes(cat)){addShop(n,cat);return}
-  const prev=prevShop(n),sug=prev&&VAR.includes(prev.cat)?prev.cat:null;
-  $('#sheet').innerHTML=`<b style="font-size:18px">Wohin gehört „${esc(n)}“?</b><p class="mut small" style="margin:6px 0 10px">Kategorie antippen, dann liegt der Artikel auf der Liste.${sug?' Zuletzt: '+esc(sug)+'.':''}</p>
+  const prev=prevShop(n),sug=prev&&VAR.includes(prev.cat)?prev.cat:null;let qn=1;
+  $('#sheet').innerHTML=`<b style="font-size:18px">„${esc(n)}“ auf die Liste</b>
+  <div class="row" style="gap:8px;margin:10px 0 4px"><span class="mut">Wie viele?</span><span style="flex:1"></span><button class="chip" data-pq="-1" aria-label="Eine weniger">−</button><b id="pqv" style="min-width:26px;text-align:center;font-size:18px">1</b><button class="chip" data-pq="1" aria-label="Eine mehr">+</button></div>
+  <p class="mut small" style="margin:8px 0 10px">Dann die Kategorie antippen, damit liegt der Artikel auf der Liste.${sug?' Zuletzt: '+esc(sug)+'.':''}</p>
   <div class="chips">${VAR.map(c=>`<button class="chip ${sug===c?'on':''}" data-pc="${esc(c)}">${esc(c)}</button>`).join('')}</div>
   <button class="btn ghost" id="cancel" style="margin-top:12px">Abbrechen</button>`;
   showSheet();sheetClick=e=>{const t=e.target.closest('button');if(!t)return;
     if(t.id==='cancel'){hideSheet();const x=$('#quickadd');x&&x.focus()}
-    else if(t.dataset.pc){hideSheet();addShop(n,t.dataset.pc)}};
+    else if(t.dataset.pq){qn=Math.max(1,Math.min(99,qn+(+t.dataset.pq)));$('#pqv').textContent=qn}
+    else if(t.dataset.pc){hideSheet();addShop(n,t.dataset.pc,qn)}};
 }
-function addShop(n,cat){
+function addShop(n,cat,qty){
   const prev=prevShop(n);
-  put({id:uid(),k:'shop',ls:LSEL!=='main'?LSEL:undefined,name:prev?prev.name:n,cat,kind:prev&&prev.cat===cat?prev.kind:undefined,img:prev?prev.img:undefined,for:prev?prev.for:undefined,by:ME});
+  put({id:uid(),k:'shop',ls:LSEL!=='main'?LSEL:undefined,name:prev?prev.name:n,qty:qty>1?qty:undefined,cat,kind:prev&&prev.cat===cat?prev.kind:undefined,img:prev?prev.img:undefined,for:prev?prev.for:undefined,by:ME});
   render();const x=$('#quickadd');if(x)x.focus();
 }
 document.addEventListener('keydown',e=>{if(e.target.id==='quickadd'&&e.key==='Enter'){e.preventDefault();quickAdd(e.target.value)}});
