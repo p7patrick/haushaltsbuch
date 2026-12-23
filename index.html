@@ -584,12 +584,20 @@ function itemClick(e){
     put({id:uid(),k:'shop',ls:g.ls&&g.ls!=='main'?g.ls:undefined,name:n,cat:g.cat,kind:g.kind||undefined,img:g.img||undefined,for:Object.keys(g.for).length?{...g.for}:undefined,by:ME});hideSheet();LSEL=g.ls||'main';kvSet('lsel',LSEL);render()}
 }
 let bid=null,bpay='P',bfor={};
+let bmode='st',bqty=1,bkg='';
+function bTot(){const p=num($('#bp')?$('#bp').value:''),i=RECS.get(bid);
+  if(bmode==='kg'){const k=num(bkg),nm=i?(i.name||'').trim().toLowerCase():'',pv=nm?list('tx').filter(t=>t.kg&&(t.note||'').trim().toLowerCase()===nm).sort((x,y)=>y.date.localeCompare(x.date))[0]:null,pt=pv?' · zuletzt '+eur(pv.amt/pv.kg)+' pro kg':'';return p>0&&k>0?'= '+eur(Math.round(p/k*100)/100)+' pro kg'+pt:(pv?'Zuletzt '+eur(pv.amt/pv.kg)+' pro kg':'Gewicht ist optional')}
+  return bqty>1&&p>0?bqty+' Stück, je '+eur(Math.round(p/bqty*100)/100):(bqty>1?'Gesamtpreis für '+bqty+' Stück':'')}
+const bFields=()=>`<div class="row" style="gap:8px;margin:8px 0 6px"><span class="mut small">Gesamtpreis, dazu</span><span style="flex:1"></span><button class="chip ${bmode==='st'?'on':''}" data-bm="st">Stück</button><button class="chip ${bmode==='kg'?'on':''}" data-bm="kg">Kilo</button></div>
+  ${bmode==='st'?`<div class="row" style="gap:8px;margin:0 0 4px"><span class="mut small">Anzahl</span><span style="flex:1"></span><button class="chip" data-bq="-1" aria-label="Eine weniger">−</button><b id="bqv" style="min-width:26px;text-align:center;font-size:18px">${bqty}</b><button class="chip" data-bq="1" aria-label="Eine mehr">+</button></div>`:`<div class="row" style="gap:8px;margin:0 0 4px;flex-wrap:nowrap"><span class="mut small">Gewicht (optional)</span><span style="flex:1"></span><input class="f" id="bkg" inputmode="decimal" placeholder="kg" value="${esc(bkg)}" style="width:96px;margin:0;text-align:right" aria-label="Gewicht in Kilogramm"><span class="mut">kg</span></div>`}
+  <p class="mut small" id="btot" style="margin:0 0 6px;min-height:18px;text-align:right">${bTot()}</p>`;
 function openBuy(id){
-  const i=RECS.get(id);if(!i||i.del)return;bid=id;bpay=ME||'P';bfor=i.for?{...i.for}:{};
+  const i=RECS.get(id);if(!i||i.del)return;bid=id;bpay=ME||'P';bfor=i.for?{...i.for}:{};bmode='st';bqty=i.qty||1;bkg='';
   const lp=lastPrices(i.name),avg=lp.length?sumBy(lp,x=>x.p)/lp.length:0;
   $('#sheet').innerHTML=`<div class="row" style="justify-content:flex-start;gap:12px">${i.img?`<img class="thumb" src="${i.img}" alt="">`:`<div class="thumb ph">🛒</div>`}<div style="flex:1;min-width:0"><b style="font-size:18px">${i.qty>1?i.qty+'× ':''}${esc(i.name)}</b><br><small class="mut">${esc(i.cat)}${i.kind?' · '+KL[i.kind]:''}</small></div><button class="chip" id="editshop" aria-label="Artikel ändern">✎ Ändern</button></div>
   ${lp.length?`<p class="mut" style="margin:10px 0 0;font-size:14px">Zuletzt ${eur(lp[0].p)} (${dfmt(lp[0].d)})${lp.length>1?` · Ø ${eur(avg)} aus ${lp.length} Einkäufen`:''}</p>`:''}
-  <input class="amount" id="bp" inputmode="decimal" placeholder="${i.qty>1?'Preis gesamt in €':'Preis in €'}" aria-label="Preis">
+  <input class="amount" id="bp" inputmode="decimal" placeholder="Gesamtpreis in €" aria-label="Gesamtpreis">
+  <div id="bfld">${bFields()}</div>
   <div id="bfor">${forHtml(bfor)}</div>
   <label class="l">Bezahlt von</label><div id="bpay">${payChips('data-bp',bpay,false)}</div>
   <button class="btn" id="buyok">Gekauft</button><button class="btn ghost" id="cancel">Abbrechen</button>`;
@@ -598,9 +606,11 @@ function openBuy(id){
     if(t.dataset.fw){const [k,d]=t.dataset.fw.split('|');bumpFor(bfor,k,+d);$('#bfor').innerHTML=forHtml(bfor)}
     else if(t.dataset.bp){bpay=t.dataset.bp;$('#bpay').innerHTML=payChips('data-bp',bpay,false)}
     else if(t.id==='cancel')hideSheet();
+    else if(t.dataset.bm){bmode=t.dataset.bm;$('#bfld').innerHTML=bFields()}
+    else if(t.dataset.bq){bqty=Math.max(1,Math.min(99,bqty+(+t.dataset.bq)));$('#bqv').textContent=bqty;$('#btot').textContent=bTot()}
     else if(t.id==='editshop')openShopEdit(bid)
     else if(t.id==='buyok'){const p=num($('#bp').value);if(!(p>0)){$('#bp').focus();return}
-      const it=RECS.get(bid),tx=put({id:uid(),k:'tx',amt:p,cat:it.cat,kind:it.kind,pay:bpay,date:todayS(),note:it.name,shopId:it.id,qty:it.qty>1?it.qty:undefined,img:it.img||undefined,for:Object.keys(bfor).length?{...bfor}:undefined});
+      const it=RECS.get(bid),tx=put({id:uid(),k:'tx',amt:p,cat:it.cat,kind:it.kind,pay:bpay,date:todayS(),note:it.name,shopId:it.id,qty:bmode==='st'&&bqty>1?bqty:undefined,kg:bmode==='kg'&&num(bkg)>0?num(bkg):undefined,img:it.img||undefined,for:Object.keys(bfor).length?{...bfor}:undefined});
       it.done=1;it.txId=tx.id;touch(it);hideSheet();render()}};
 }
 function openShopEdit(id){
@@ -707,7 +717,7 @@ function openQuick(){
   drawQuick();showSheet();sheetClick=quickClick;
   setTimeout(()=>{const a=$('#qamt');a&&a.focus()},60);
 }
-document.addEventListener('input',e=>{if(e.target.id==='qname'){Q.name=e.target.value;const t=$('#qtot');if(t&&Q.mode==='kg')t.textContent=qTotTxt()}if(e.target.id==='qkg'){Q.kg=e.target.value;const t=$('#qtot');if(t)t.textContent=qTotTxt()}if(e.target.id==='qamt'){Q.amt=e.target.value;const t=$('#qtot');if(t)t.textContent=qTotTxt()}});
+document.addEventListener('input',e=>{if(e.target.id==='bp'||e.target.id==='bkg'){if(e.target.id==='bkg')bkg=e.target.value;const t=$('#btot');if(t)t.textContent=bTot()}if(e.target.id==='qname'){Q.name=e.target.value;const t=$('#qtot');if(t&&Q.mode==='kg')t.textContent=qTotTxt()}if(e.target.id==='qkg'){Q.kg=e.target.value;const t=$('#qtot');if(t)t.textContent=qTotTxt()}if(e.target.id==='qamt'){Q.amt=e.target.value;const t=$('#qtot');if(t)t.textContent=qTotTxt()}});
 document.addEventListener('toggle',e=>{if(e.target.id==='qdet')Q.open=e.target.open},true);
 function qCapture(){const a=$('#qamt'),n=$('#qname'),d=$('#qdate'),k=$('#qkg');if(k)Q.kg=k.value;if(a)Q.amt=a.value;if(n)Q.name=n.value;if(d)Q.date=d.value||todayS()}
 const qCats=()=>VAR.map(c=>`<button class="chip ${Q.cat===c?'on':''}" data-qc="${esc(c)}">${esc(c)}</button>`).join('');
